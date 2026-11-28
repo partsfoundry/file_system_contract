@@ -68,3 +68,20 @@ fn a_block_count_past_the_region_is_refused() {
         "the field's largest count"
     );
 }
+
+/// **The logical block size is an addition, not a break**: its opcode is new, so a server that
+/// predates it answers `EINVAL` through its catch-all arm, and the version stays where it was.
+#[test]
+fn the_logical_block_size_opcode_is_new_and_the_version_holds() {
+    let known = [
+        block::READ,
+        block::WRITE,
+        block::GET_SIZE_BYTES,
+        block::FLUSH,
+    ];
+    assert!(!known.contains(&block::GET_LOGICAL_BLOCK_BYTES));
+    assert_eq!(block::VERSION, 1);
+    let w0 = request(block::GET_LOGICAL_BLOCK_BYTES);
+    assert_eq!(operation(w0), block::GET_LOGICAL_BLOCK_BYTES);
+    assert_eq!(block::request_block_count(w0), Some(1));
+}
