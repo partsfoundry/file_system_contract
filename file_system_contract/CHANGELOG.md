@@ -6,6 +6,9 @@ sentence beside it.
 ## Unreleased
 
 - First version.
+- `block::GET_LOGICAL_BLOCK_BYTES` (opcode 5): a block server reports its device's logical block
+  size, so a filesystem server can write structures laid out in it. An addition: `block::VERSION`
+  stays 1, and an older server answers `EINVAL`.
 
 ## BUGS
 

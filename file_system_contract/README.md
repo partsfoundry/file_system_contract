@@ -22,9 +22,9 @@ word (`OPERATION_SHIFT`, `request`, `operation`).
 
 ## The contract
 
-- `block` is the block protocol, shaped like a block device trait: `READ`, `WRITE`, `GET_SIZE_BYTES` and
-  `FLUSH`. The unit is one block of `PAGE_BYTES` (4096) bytes, and a request moves up to
-  `block::TRANSFER_BLOCKS` (16) of them. `block::VERSION` is its version.
+- `block` is the block protocol, shaped like a block device trait: `READ`, `WRITE`,
+  `GET_SIZE_BYTES`, `FLUSH` and `GET_LOGICAL_BLOCK_BYTES`. The unit is one block of `PAGE_BYTES`
+  (4096) bytes, and a request moves up to `block::TRANSFER_BLOCKS` (16) of them. `block::VERSION` is its version.
 - `file_system` is the file protocol. The endpoint a client holds is a directory capability, bound in the
   server to one directory node, and every name resolves relative to a handle under it. There is no
   global namespace and no absolute path. A handle is a small integer that the server mints and

@@ -32,15 +32,25 @@ pub const GET_SIZE_BYTES: u64 = 3;
 /// [`super::file_system::SYNC`].
 pub const FLUSH: u64 = 4;
 
+/// **Ask the device's logical block size in bytes**: the smallest unit it reads or writes, and the
+/// unit it writes whole or not at all. `w1` is 0 and ignored.
+///
+/// Reply `r0` = the size, a power of two from 512 to [`BLOCK_BYTES`]. A server that does not know
+/// its device's size answers `EINVAL` (22), as every server older than this opcode answers an
+/// opcode it does not implement, and a client never reads a size out of that refusal. A client
+/// that only reads may then assume [`LOGICAL_BLOCK_BYTES`]; one that writes structures laid out
+/// in logical blocks refuses to write.
+pub const GET_LOGICAL_BLOCK_BYTES: u64 = 5;
+
 /// One filesystem block, in bytes: the transfer unit [`GET_SIZE_BYTES`] and [`FLUSH`] see and the unit
 /// [`request_block_count`] counts in. Equal to `redoxfs::BLOCK_BYTES`; asserted against it in the block
 /// server so a future RedoxFS bump that changed the block size would fail to build rather than
 /// silently corrupt.
 pub const BLOCK_BYTES: usize = PAGE_BYTES;
 
-/// The logical block size a partition table counts in, in bytes: the device's logical block size,
-/// assumed to be 512 until a driver reports it. Nothing yet carries the driver's size to a
-/// partitioner, so it is stated here once and every consumer takes it from here, an installer
+/// The logical block size a partition table counts in, in bytes, when the block server cannot say:
+/// 512. A server that knows its device's size answers it through [`GET_LOGICAL_BLOCK_BYTES`].
+/// Stated here once so every consumer that falls back takes the same number, an installer
 /// included, which depends on no test data.
 pub const LOGICAL_BLOCK_BYTES: u64 = 512;
 
