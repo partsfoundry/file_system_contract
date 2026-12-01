@@ -1,5 +1,10 @@
 # file_system_contract
 
+[![check](https://github.com/partsfoundry/file_system_contract/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/partsfoundry/file_system_contract/actions/workflows/ci.yml?query=branch%3Amain)
+[![proofs](https://github.com/partsfoundry/file_system_contract/actions/workflows/proofs.yml/badge.svg?branch=main)](https://github.com/partsfoundry/file_system_contract/actions/workflows/proofs.yml?query=branch%3Amain)
+[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/partsfoundry/file_system_contract#license)
+[![minimum Rust version](https://img.shields.io/badge/rust-1.88%2B-blue.svg)](https://github.com/partsfoundry/file_system_contract/blob/main/file_system_contract/Cargo.toml)
+
 This repository holds two crates of one filesystem stack, as one Cargo workspace:
 
 - [`file_system_contract`](file_system_contract/README.md): the wire protocols, as code. The
