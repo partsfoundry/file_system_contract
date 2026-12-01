@@ -214,3 +214,31 @@ fn the_parent_rights_sentinel_is_not_a_mask_and_resolves_to_the_parents_own() {
         directory::rights::PARENT_RIGHTS | directory::rights::READ
     );
 }
+
+/// **A rights set prints its rights by name**, in bit order, and an empty one as `0x0`.
+#[test]
+fn a_rights_set_prints_its_rights_by_name() {
+    assert_eq!(
+        std::format!("{:?}", directory::Rights::root(REMOVE_TREE)),
+        "Rights(ENUMERATE | REMOVE | DESCEND)"
+    );
+    assert_eq!(
+        std::format!("{:?}", directory::Rights::root(0)),
+        "Rights(0x0)"
+    );
+    assert_eq!(
+        std::format!("{:?}", directory::Rights::root(ALL)),
+        "Rights(ENUMERATE | READ | WRITE | CREATE | REMOVE | DESCEND | SET_MODIFICATION_TIME_AT)"
+    );
+    assert_eq!(
+        std::format!("{:?}", directory::Rights::root(READ)),
+        "Rights(READ)"
+    );
+    let seen: std::collections::HashSet<directory::Rights> = [
+        directory::Rights::root(READ),
+        directory::Rights::root(READ),
+        directory::Rights::root(WRITE),
+    ]
+    .into();
+    assert_eq!(seen.len(), 2);
+}

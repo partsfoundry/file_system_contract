@@ -186,3 +186,42 @@ fn a_page_of_the_smallest_records_walks_to_its_end() {
     }
     assert_eq!(nameset::iter(&page).count(), nameset::MAXIMUM_NAMES);
 }
+
+/// **A walk tells damage from the terminator, and says where the damage starts**: a record that
+/// runs off the end, a missing terminator, an empty buffer and a ninth record are each damage.
+#[test]
+fn a_set_walk_reports_where_it_stopped_short() {
+    let mut buf = [0u8; nameset::MAXIMUM_BYTES];
+    let n = nameset::encode(&[(b"ab", false), (b"cd", true)], &mut buf).unwrap();
+    let mut whole = nameset::iter(&buf[..n]);
+    assert_eq!(whole.by_ref().count(), 2);
+    assert_eq!(whole.damage_offset(), None);
+    assert_eq!(whole.next(), None);
+
+    let mut no_terminator = nameset::iter(&buf[..n - 1]);
+    assert_eq!(no_terminator.by_ref().count(), 2);
+    assert_eq!(no_terminator.damage_offset(), Some(8));
+    let mut cut = nameset::iter(&buf[..n - 2]);
+    assert_eq!(cut.by_ref().count(), 1);
+    assert_eq!(cut.damage_offset(), Some(4));
+    let mut flags_missing = nameset::iter(&buf[..5]);
+    assert_eq!(flags_missing.by_ref().count(), 1);
+    assert_eq!(flags_missing.damage_offset(), Some(4));
+    let mut empty = nameset::iter(&[]);
+    assert_eq!(empty.next(), None);
+    assert_eq!(empty.damage_offset(), Some(0));
+
+    // Nine records of one byte each: the walk reads eight and calls the ninth damage.
+    let mut nine = [0u8; 9 * 3 + 1];
+    for record in 0..9 {
+        nine[record * 3..record * 3 + 3].copy_from_slice(&[1, 0, b'x']);
+    }
+    let mut capped = nameset::iter(&nine);
+    assert_eq!(capped.by_ref().count(), nameset::MAXIMUM_NAMES);
+    assert_eq!(capped.damage_offset(), Some(8 * 3));
+    // Eight, then the terminator, is a whole set.
+    let mut eight = nameset::iter(&nine[3..]);
+    eight.by_ref().for_each(drop);
+    assert_eq!(eight.damage_offset(), None);
+    assert_eq!(eight.clone().next(), None);
+}

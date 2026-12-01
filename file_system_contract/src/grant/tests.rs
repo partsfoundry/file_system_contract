@@ -16,7 +16,7 @@ fn a_granted_name_survives_the_two_argument_words() {
         assert!(grant::fits_words(name), "{name:?} should fit two words");
         let (lo, hi) = grant::pack_name(name).expect("it fits two words");
         let mut buf = [0u8; grant::MAXIMUM_WORDS_NAME_BYTES];
-        let n = grant::unpack_name(lo, hi, name.len(), &mut buf);
+        let n = grant::unpack_name(lo, hi, name.len(), &mut buf).unwrap();
         assert_eq!(&buf[..n], name, "{name:?} did not survive the round trip");
     }
     assert!(!grant::fits_words(b""), "an empty name designates nothing");
@@ -56,7 +56,7 @@ fn a_granted_name_may_be_longer_than_two_words() {
             grant::MAXIMUM_NAME_BYTES,
             grant::rights::READ
         )),
-        grant::MAXIMUM_NAME_BYTES
+        Some(grant::MAXIMUM_NAME_BYTES)
     );
 }
 
@@ -66,8 +66,8 @@ fn a_grant_specification_carries_its_length_and_its_direction_apart() {
     // not bleed: a 16-byte name must not look like a write bit, and write must not lengthen it.
     let ro = grant::specification(16, grant::rights::READ);
     let rw = grant::specification(16, grant::rights::READ | grant::rights::WRITE);
-    assert_eq!(grant::specification_len(ro), 16);
-    assert_eq!(grant::specification_len(rw), 16);
+    assert_eq!(grant::specification_len(ro), Some(16));
+    assert_eq!(grant::specification_len(rw), Some(16));
     assert!(!grant::is_writable(ro));
     assert!(grant::is_writable(rw));
     // And a zero-rights spec grants nothing, rather than defaulting to something.
@@ -85,7 +85,7 @@ fn grant_words_pack_exactly() {
     assert_eq!([grant::rights::READ, grant::rights::WRITE], [1, 2]);
     let w = grant::specification(5, grant::rights::WRITE);
     assert_eq!(w, 5 | (2 << 8));
-    assert_eq!(grant::specification_len(w), 5);
+    assert_eq!(grant::specification_len(w), Some(5));
     assert_eq!(grant::specification_rights(w), grant::rights::WRITE);
 
     let (lo, hi) = grant::pack_name(b"abcdefghij").unwrap();
@@ -106,8 +106,13 @@ fn a_root_grant_is_an_empty_name_carrying_its_rights() {
     let specification = grant::specification(0, crate::directory::rights::REMOVE);
     let mut buf = [0u8; grant::MAXIMUM_WORDS_NAME_BYTES];
     assert_eq!(
-        grant::unpack_name(0, 0, grant::specification_len(specification), &mut buf),
-        0
+        grant::unpack_name(
+            0,
+            0,
+            grant::specification_len(specification).unwrap(),
+            &mut buf
+        ),
+        Some(0)
     );
     assert_eq!(
         grant::specification_rights(specification),
@@ -200,4 +205,20 @@ fn a_specification_refuses_a_name_past_the_maximum() {
 #[should_panic]
 fn a_specification_refuses_rights_past_the_field() {
     let _ = grant::specification(1, 1 << 56);
+}
+
+/// **A length past what the words or the limit hold is refused, never clamped**: a clamped name
+/// is a different file.
+#[test]
+fn a_length_past_the_limit_is_refused() {
+    let mut buf = [0u8; grant::MAXIMUM_WORDS_NAME_BYTES];
+    let (lo, hi) = grant::pack_name(b"sixteen-bytes!!!").unwrap();
+    assert_eq!(grant::unpack_name(lo, hi, 16, &mut buf), Some(16));
+    assert_eq!(grant::unpack_name(lo, hi, 17, &mut buf), None);
+    assert_eq!(grant::specification_len(252), Some(252));
+    assert_eq!(grant::specification_len(253), None);
+    assert_eq!(grant::specification_len(0xff | (1 << 8)), None);
+    // A length the limit refuses is not "no name", so the words still carry one.
+    assert!(!grant::words_carry_no_name(0, 0, 253));
+    assert!(grant::words_carry_no_name(0, 0, grant::rights::WRITE << 8));
 }

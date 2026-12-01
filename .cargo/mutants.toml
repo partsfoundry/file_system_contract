@@ -1,3 +1,15 @@
 # The proof modules compile only under cfg(kani), so a cargo test run never reaches them and every
 # mutant in one survives. proofs.yml is what tests them.
 exclude_globs = ["**/proofs.rs"]
+
+# Hangs, kept out of every run rather than exempted line by line. Each of these mutants makes a
+# record walk's `next` answer forever (`Some(Default::default())`) or keeps its cursor at the
+# starting 0 (`*=`), so every test that walks a buffer runs to the 300-second timeout, and cargo
+# test waits for each test in a binary, so a test that would fail on the loop cannot end the run
+# first. The proofs `the_*_walk_ends` check that each walk ends. The patterns name the function,
+# not the line, so they keep matching when the file moves; a renamed walk stops matching, and its
+# hangs then fail the gate, which is the safe direction.
+exclude_re = [
+    "replace (list::|store::)?<impl Iterator for (Entries|Names|Records)<'a>>::next -> Option<Self::Item> with Some\\(Default::default\\(\\)\\)$",
+    "(directory_entry|extended_attribute)\\.rs:\\d+:\\d+: replace \\+= with \\*= in (list::|store::)?<impl Iterator for (Entries|Names|Records)<'a>>::next$",
+]

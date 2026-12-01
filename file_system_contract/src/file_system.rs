@@ -241,22 +241,21 @@ pub const SYNC: u64 = 19;
 /// [`super::directory::rights::READ`], a naming right, so its absence is `ENOENT`, checked before the name is
 /// resolved. A directory answers as a file does.
 ///
-/// The seconds are the server's stamp of the last change, taken from the wall clock once the clock
-/// page reports a set clock, or the value [`SET_MODIFICATION_TIME_AT_UNIX_SECONDS`] stored. Until the clock is set
+/// The seconds are the server's stamp of the last change, taken from the wall clock once that clock
+/// is set, or the value [`SET_MODIFICATION_TIME_AT_UNIX_SECONDS`] stored. Until the clock is set
 /// the stamp is a counter, so a file stamped then reads as a time in January 1970.
 pub const GET_MODIFICATION_TIME_UNIX_SECONDS: u64 = 20;
 
 /// **Set `name`'s modification time to now**. [`GET_MODIFICATION_TIME_UNIX_SECONDS`]'s shape, `w1` 0.
 /// Reply `r0` = 0, or an error.
 ///
-/// "Now" is the wall clock the server reads from the clock page, as seconds and nanoseconds, once
-/// that page reports a set clock; before then it is the counter that stamps every [`WRITE`]. The stamp
+/// "Now" is the server's wall clock, as seconds and nanoseconds, once that clock is set; before then it is the counter that stamps every [`WRITE`]. The stamp
 /// is always later than the server's previous one, so a `touch` never lands earlier than an earlier
 /// write or `touch`, even if the clock steps backward. Needs [`super::directory::rights::WRITE`],
 /// else [`super::directory::EROFS`], checked before the name is resolved: the value is one the server
 /// observed, so recording it needs no more than writing the file.
 ///
-/// Until the clock page reports a set clock, the stamp is a tick of the server's logical clock: it
+/// Until the wall clock is set, the stamp is a tick of the server's logical clock: it
 /// starts at 1 and rises by one for each operation that changes a node, and it is stored in the field
 /// that holds Unix seconds. That value is a counter, not a time in seconds, so only its order means anything.
 pub const SET_MODIFICATION_TIME: u64 = 21;
@@ -283,11 +282,11 @@ pub const NARROW: u64 = 23;
 /// **Bind a badge to a directory: a subtree grant the server enforces itself**. [`request_handle`] is a directory handle the
 /// caller holds, `w1` a badge (a client window's index, under badged endpoint
 /// capabilities). A request carrying that badge then sees the directory as its [`ROOT`] and
-/// reaches only handles it minted (`subtree_scope::Bindings::bind`). Reply `r0` = 0, or `EPERM`
+/// reaches only handles it minted. Reply `r0` = 0, or `EPERM`
 /// when the caller's own badge is bound, the badge is 0, or it is bound already.
 ///
 /// Outside [`super::verb::TABLE`]'s range, so no caretaker forwards it. A server that does not
-/// resolve through `subtree_scope` answers `EINVAL`. Name and
+/// keep badge bindings answers `EINVAL`. Name and
 /// number provisional; the number sits above the directory verbs on purpose.
 pub const BIND: u64 = 64;
 /// **Take a badge's grant back** ([`BIND`]'s inverse). The second word is the badge; the handle
@@ -321,8 +320,8 @@ pub const TRANSFER_PAGES: usize = 16;
 /// channel ([`TRANSFER_PAGES`] pages). The filesystem server clamps every request's length to this,
 /// which is the one bound that keeps a request inside the region it shares.
 ///
-/// Setting [`TRANSFER_PAGES`] to 1 makes this [`super::PAGE_BYTES`], the one-page contract, which is
-/// what `bench/transfer-size-sweep.sh` uses to measure one against the other on one harness.
+/// Setting [`TRANSFER_PAGES`] to 1 makes this [`super::PAGE_BYTES`], the one-page contract, so the
+/// two sizes can be measured against each other on one harness.
 ///
 /// # Examples
 ///
