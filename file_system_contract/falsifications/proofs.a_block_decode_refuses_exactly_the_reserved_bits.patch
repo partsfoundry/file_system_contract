@@ -1,0 +1,18 @@
+Falsifies `file_system_contract::proofs::a_block_decode_refuses_exactly_the_reserved_bits`.
+
+The defect: `block::Request::decode` leaves bit 8 of the first word out of the reserved bits, so a set bit 8 passes.
+
+Expected to fail: the `ReservedBitsSet` assertion, for a known operation with bit 8 of the first word set.
+
+diff --git a/src/block.rs b/src/block.rs
+--- a/src/block.rs
++++ b/src/block.rs
+@@ -115,7 +115,7 @@
+ const COUNT_BITS: u64 = 0xff;
+ /// The bits of a block request's first word that carry nothing: bits 55:8, between the count and
+ /// the operation.
+-const RESERVED_REQUEST_BITS: u64 = !(COUNT_BITS | (0xff << super::OPERATION_SHIFT));
++const RESERVED_REQUEST_BITS: u64 = !(COUNT_BITS | 0x100 | (0xff << super::OPERATION_SHIFT));
+ 
+ /// Pack a block request's first word: opcode (bits 63:56, [`super::OPERATION_SHIFT`]) and a
+ /// block count (bits 7:0, stored as `blocks - 1` so the all-zero low byte decodes as one block).

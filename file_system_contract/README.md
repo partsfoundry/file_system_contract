@@ -18,47 +18,70 @@ non-negative result, or the negated errno. `error::word` and `error::code` are t
 convention lives. A word in `-4095..=-1` is the error code `1..=4095` (`MAXIMUM_ERRNO`). Any other
 negative word is a protocol violation, and it reads as `EPROTO` (71), never as success. The
 sender's `error::word` refuses a code outside `1..=4095`. The opcode sits in bits 63:56 of the first
-word (`OPERATION_SHIFT`, `request`, `operation`).
+word in both protocols (`OPERATION_SHIFT`). Each protocol has an `Operation` type over the opcode
+byte, a `request` builder that refuses a value it cannot hold, and a `Request::decode` that refuses
+a set reserved bit, an unknown operation or a count out of range. A sender writes zero in every
+field and word its operation leaves undefined.
 
 ## The contract
 
 - `block` is the block protocol, shaped like a block device trait: `READ`, `WRITE`,
   `GET_SIZE_BYTES`, `FLUSH` and `GET_LOGICAL_BLOCK_BYTES`. The unit is one block of `PAGE_BYTES`
-  (4096) bytes, and a request moves up to `block::TRANSFER_BLOCKS` (16) of them. `block::VERSION` is its version.
-- `file_system` is the file protocol. The endpoint a client holds is a directory capability, bound in the
-  server to one directory node, and every name resolves relative to a handle under it. There is no
-  global namespace and no absolute path. A handle is a small integer that the server mints and
-  checks against the session's table, so forging one is meaningless. `file_system::ROOT` (0) is the bound
-  directory. A transfer is up to `file_system::TRANSFER_PAGES` (16) pages, and `file_system::VERSION` is the version.
-  The verbs are `OPEN`, `READ`, `WRITE`, `CLOSE`, `FSTAT`, `CREATE`, `TRUNCATE`, `OPENDIR`,
-  `READDIR`, `MKDIR`, `RENAME`, `UNLINK`, `RMDIR`, `GETXATTR`, `SETXATTR`, `LISTXATTR`,
-  `REMOVEXATTR`, `GET_VOLUME_STATISTICS`, `SYNC`, `GET_MODIFICATION_TIME_UNIX_SECONDS`, `SET_MODIFICATION_TIME`,
-  `SET_MODIFICATION_TIME_AT_UNIX_SECONDS` and `NARROW`. `BIND`, `UNBIND` and `BIND_SYNC` sit outside the
-  table's range, so no caretaker forwards them.
+  (4096) bytes, and a request moves up to `block::TRANSFER_BLOCKS` (16) of them.
+  `block::VERSION` is its version.
+- `file_system` is the file protocol. The endpoint a client holds is a directory capability, bound
+  in the server to one directory node, and every name resolves relative to a handle under it.
+  There is no global namespace and no absolute path. A handle is a small integer that the server
+  mints and checks against the session's table, so forging one is meaningless.
+  `file_system::ROOT` (0) is the bound directory. A transfer is up to
+  `file_system::TRANSFER_PAGES` (16) pages, and `file_system::VERSION` is the version. The verbs
+  are `OPEN`, `READ`, `WRITE`, `CLOSE`, `GET_SIZE_BYTES`, `CREATE`, `TRUNCATE`, `OPEN_DIRECTORY`,
+  `READ_DIRECTORY`, `CREATE_DIRECTORY`, `RENAME`, `REMOVE_FILE`, `REMOVE_DIRECTORY`,
+  `GET_EXTENDED_ATTRIBUTE`, `SET_EXTENDED_ATTRIBUTE`, `LIST_EXTENDED_ATTRIBUTES`,
+  `REMOVE_EXTENDED_ATTRIBUTE`, `GET_VOLUME_STATISTICS`, `SYNCHRONIZE`,
+  `GET_MODIFICATION_TIME_UNIX_SECONDS`, `SET_MODIFICATION_TIME`,
+  `SET_MODIFICATION_TIME_AT_UNIX_SECONDS` and `NARROW`. `BIND`, `UNBIND` and `BIND_SYNC` sit
+  outside the verb table's range, so no caretaker forwards them.
+- Each `VERSION` is 1.0: the breaking part in bits 31:16 and the additions part in bits 15:0,
+  held at zero. Any change a peer can see, a new verb, right or code included, raises the
+  breaking part. The version travels in no message.
 - `directory` is what a directory capability carries: a rights set of `ENUMERATE`, `READ`, `WRITE`,
   `CREATE`, `REMOVE`, `DESCEND` and `SET_MODIFICATION_TIME_AT`. A child's rights are the parent's rights combined by bitwise AND with
   the request (`Rights::attenuate`), so no child carries more than its parent. A missing right
   answers an errno chosen for what the holder learns. A naming right is `ENOENT`, a mutating right
   is `EROFS`, and `ENUMERATE` is `EPERM`. `explain` gives a fact-only sentence for each errno.
-- `verb` declares each request's argument shape and the rights a server demands, once, in `TABLE`,
-  so every caretaker dispatches off it. A verb in `file_system` without a row is a compile error.
-- `directory_entry`, `volume_statistics`, `grant`, `nameset` and `extended_attribute` are the encodings. A
-  listing in the shared page is a flags byte, a length byte, then the name. A `volume_statistics` reply is
-  three little-endian `u64`: the allocation unit, the volume size and the free count in those units.
-  The reply length is the version. A `grant` is a per-file grant: a name that fits two words or is
-  longer, plus `READ` and `WRITE`. A `nameset` is a directory attenuated to at most eight names and
-  512 bytes of name. `extended_attribute` holds the limits, the encodings and the store. The crate
-  never truncates a set or name silently, and it refuses a limit with its own errno.
-- `READY` is the filesystem server's readiness word, and `DESCENT_REFUSED` is a caretaker's
-  refusal.
+- `verb` declares each request's argument shape and the rights a server demands, once, so every
+  caretaker dispatches off it. `verb::of` answers one operation's row, and `verb::iter` walks them
+  all. A verb in `file_system` without a row is a compile error.
+- `directory_entry`, `volume_statistics` and `extended_attribute` are the encodings. A listing in
+  the shared page is a flags byte, a length byte, then the name. A `volume_statistics` reply is
+  three little-endian `u64`: the allocation unit, the volume size and the free count in those
+  units. The reply length is the version. `extended_attribute` holds the limits, the encodings
+  and the store. Every encoder takes the output buffer last. The crate never truncates a set or
+  name silently, and it refuses a limit with its own errno.
+- `start_conventions` holds what one system's caretakers agree on at start, which neither
+  interface carries: a per-file `grant`, a `nameset`, the `file_grant` policy table, the
+  readiness word `READY` and the caretaker's refusal `DESCENT_REFUSED`. Its name is provisional.
+  A `grant` is a name that fits two words or is longer, plus `READ` and `WRITE`. A `nameset` is
+  a directory attenuated to at most eight names and 512 bytes of name.
 
 ## EXAMPLES
 
 ```rust
-use file_system_contract::{directory, error, file_system, operation, request};
+use file_system_contract::{block, directory, error, file_system};
 
-// A block-protocol request is just an opcode.
-assert_eq!(operation(request(file_system_contract::block::READ)), file_system_contract::block::READ);
+// A request word packs the operation, a handle and a length, and refuses what does not fit.
+let first_word = file_system::request(file_system::Operation::READ, 3, 512)?;
+let asked = file_system::Request::decode(first_word, 0)?;
+assert_eq!(asked.operation, file_system::Operation::READ);
+assert_eq!((asked.handle, asked.length_bytes), (3, 512));
+assert!(file_system::request(file_system::Operation::READ, file_system::MAXIMUM_HANDLE + 1, 0)
+    .is_err());
+
+// A block request carries its count, and a set reserved bit is refused.
+let first_word = block::request(block::Operation::READ, 4).unwrap();
+assert_eq!(block::request_block_count(first_word), Some(4));
+assert!(block::Request::decode(first_word | (1 << 8), 0).is_err());
 
 // An error is the negated errno; a length is itself.
 assert_eq!(error::code(error::word(2)), Some(2));
@@ -68,20 +91,22 @@ assert_eq!(error::code(4096), None);
 let parent = directory::Rights::root(directory::rights::READ | directory::rights::ENUMERATE);
 let child = parent.attenuate(directory::rights::READ | directory::rights::WRITE);
 assert!(child.allows(directory::rights::READ) && !child.allows(directory::rights::WRITE));
-assert_ne!(file_system::OPEN, 0, "0 is not a verb: a zeroed word must not decode as one");
+# Ok::<(), Box<dyn core::error::Error>>(())
 ```
 
 ## What is proven
 
-Fifteen Kani harnesses prove the contract, and each has a falsification patch in `falsifications/`.
-Three are in `src/directory.rs`: `attenuate_never_widens`, `a_grandchild_is_bounded_by_the_root`
-and `a_root_carries_nothing_undefined`. Two are in `src/error.rs` and cover the reply word's error
-range for every `i64`: `every_word_decodes_within_the_bound` and `a_sent_code_round_trips`. Ten are
-in `src/proofs.rs`. They show that every field a request word carries comes back out unchanged, that
-the verb table is total over the opcode space, and that a resolved request never widens. Four of
-them show that the walkers over a directory listing, a name set, an attribute listing and an
-attribute store end and yield only whole records; a host test walks a page of the smallest records
-for each.
+Nineteen Kani harnesses prove the contract, and each has a falsification patch in
+`falsifications/`. Three are in `src/directory.rs`: `attenuate_never_widens`,
+`a_grandchild_is_bounded_by_the_root` and `a_root_carries_nothing_undefined`. Two are in
+`src/error.rs` and cover the reply word's error range for every `i64`:
+`every_word_decodes_within_the_bound` and `a_sent_code_round_trips`. Fourteen are in
+`src/proofs.rs`. They show that every field a request word carries comes back out unchanged, that
+each builder refuses exactly the values its fields cannot hold, and that each decoder refuses
+exactly the bits an operation leaves undefined. They also show that the verb table is total over
+the opcode space and that a resolved request never widens. Four of them show that the walkers
+over a directory listing, a name set, an attribute listing and an attribute store end and yield
+only whole records; a host test walks a page of the smallest records for each.
 
 ## Building and testing
 
@@ -101,9 +126,9 @@ version may verify differently. Then run `cargo kani`, or one harness with
 `cargo kani --harness directory::proofs::attenuate_never_widens --exact`. A passing run prints some
 alarming warnings that mean nothing: the unstable-feature warning, the unsupported-constructs
 warning and the lines about aborting a path on `assume(false)`. The last line is the answer:
-`Complete - N successfully verified harnesses, 0 failures, N total`.
+`Complete - 19 successfully verified harnesses, 0 failures, 19 total`.
 
-The whole run is cheap: all fifteen harnesses take about thirty seconds on an x86_64 Linux machine,
+The whole run is cheap: all nineteen harnesses take about a minute on an x86_64 Linux machine,
 compile included.
 
 ### Running one falsification patch
@@ -137,7 +162,7 @@ The weekly fuzz job runs every target for a bounded time from its seeds in `fuzz
 - `GET_VOLUME_STATISTICS` answers about the whole image, never a subtree. Its free count is a forecast, not a
   reservation, because the store's `ENOSPC` at write time decides. Two subtrees on one image can
   signal through it.
-- `SYNC` syncs the whole device and does not fence. A write and a sync issued at once on two
+- `SYNCHRONIZE` syncs the whole device and does not fence. A write and a sync issued at once on two
   handles have no order.
 - The verb table does not make the caretakers interchangeable. What each one attenuates to stays
   hand-written.

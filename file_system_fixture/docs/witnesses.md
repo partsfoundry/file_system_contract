@@ -104,9 +104,9 @@ neither report claims it alone.
 ## Globbing: `globbing`
 
 The shell holds a real directory capability served by a real subtree caretaker, so the witness
-tests the prompt's own expansion over a real `READDIR`. `AGREED` is the headline: the names `echo`
-printed and the names the grant carries are the same bytes. `EXCLUDED_A_STRANGER` is its control,
-since a shell that expanded a pattern to everything it could see would also agree.
+tests the prompt's own expansion over a real `READ_DIRECTORY`. `AGREED` is the headline: the names
+`echo` printed and the names the grant carries are the same bytes. `EXCLUDED_A_STRANGER` is its
+control, since a shell that expanded a pattern to everything it could see would also agree.
 
 The shell refuses an empty expansion rather than printing it as itself, as zsh does, because an
 empty expansion is an empty grant. It also refuses a pattern in a leading path component, because

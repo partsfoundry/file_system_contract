@@ -1,4 +1,5 @@
-/// **The directions a file grant can carry**, packed into the caretaker's spec word: `READ` and `WRITE`. Paths read `grant::rights::READ`.
+/// **The directions a file grant can carry**, packed into the caretaker's spec word: `READ` and
+/// `WRITE`. Paths read `grant::rights::READ`.
 pub mod rights {
     /// The granted directions, packed into the caretaker's spec word. Read alone is the common case
     /// (`run wc report.txt`); write implies read, since a writer that cannot read back is a shape
@@ -9,23 +10,23 @@ pub mod rights {
 }
 
 /// **The longest granted name, in bytes**: what a client may name as one granted file, what a
-/// name set ([`super::nameset`]) carries per name, and what a caretaker compares against. 252, which
-/// is the bound for a program, a package and the files they travel in:
+/// name set ([`super::nameset`]) carries per name, and what a caretaker compares against. 252,
+/// which is the bound for a program, a package and the files they travel in:
 /// the smallest name limit among the filesystems a server of this contract is known to serve.
 /// Chosen over 255, Linux's `NAME_MAX`, which would make a 253-byte name grantable and unstorable
 /// on the stack's own disk.
 ///
 /// A name this long does not fit in a caretaker's start words. Those carry at most
 /// [`MAXIMUM_WORDS_NAME_BYTES`], and a name over that travels on a page: a name set's page, or the
-/// grant page ([`write_page`]). [`pack_name`] refuses rather than truncates, so nothing can put a long name in
-/// two words by mistake.
+/// grant page ([`write_page`]). [`pack_name`] refuses rather than truncates, so nothing can put a
+/// long name in two words by mistake.
 pub const MAXIMUM_NAME_BYTES: usize = 252;
 
 /// **The longest name two start words carry**: sixteen bytes, eight per word. A
 /// caretaker's granted directory, a remove program's operand, a user's home subtree and the
 /// package name in a request to start a program ride this way, so they cost no extra page and the
-/// process needs nothing mapped before it runs. Anything longer is refused where it would be packed ([`pack_name`]
-/// answers `None`), never truncated, because a truncated name is a different file.
+/// process needs nothing mapped before it runs. Anything longer is refused where it would be packed
+/// ([`pack_name`] answers `None`), never truncated, because a truncated name is a different file.
 pub const MAXIMUM_WORDS_NAME_BYTES: usize = 16;
 
 /// `EROFS`, the reply to a write through a read-only grant. Chosen over `EACCES` on purpose:
@@ -37,8 +38,8 @@ pub const MAXIMUM_WORDS_NAME_BYTES: usize = 16;
 #[doc(alias = "read-only file system")]
 pub const EROFS: i32 = 30;
 
-/// `ENOTDIR`, the reply to a [`super::file_system::CREATE`] through a file grant. "This is a file, not a
-/// directory" is a fact about what the holder has, not a refusal of what it asked.
+/// `ENOTDIR`, the reply to a [`crate::file_system::Operation::CREATE`] through a file grant. "This
+/// is a file, not a directory" is a fact about what the holder has, not a refusal of what it asked.
 ///
 /// The POSIX error number, spelled as `errno.h` spells it.
 #[doc(alias = "not a directory")]
@@ -50,8 +51,9 @@ pub const ENOTDIR: i32 = 20;
 pub const HANDLE: u64 = 0;
 
 /// **Pack a name into the two argument words a process is started with**, or `None` when it is
-/// empty or longer than [`MAXIMUM_WORDS_NAME_BYTES`]. Names shorter than that are zero-padded. `None` rather than
-/// a prefix, so a caller that forgot to check cannot start a caretaker on a different name.
+/// empty or longer than [`MAXIMUM_WORDS_NAME_BYTES`]. Names shorter than that are zero-padded.
+/// `None` rather than a prefix, so a caller that forgot to check cannot start a caretaker on a
+/// different name.
 pub const fn pack_name(name: &[u8]) -> Option<(u64, u64)> {
     if !fits_words(name) {
         return None;
@@ -111,7 +113,7 @@ pub const fn fits_words(name: &[u8]) -> bool {
 /// `wc` starts holding one file, read-only, with the name in two argument words.
 ///
 /// ```
-/// use file_system_contract::grant;
+/// use file_system_contract::start_conventions::grant;
 ///
 /// assert!(grant::fits_words(b"report.txt"));
 /// let (lo, hi) = grant::pack_name(b"report.txt").unwrap();
@@ -182,13 +184,14 @@ const _: () = assert!(PAGE_NAME_SET_OFFSET_BYTES > 2 + MAXIMUM_NAME_BYTES);
 /// after it. Far under a page, so one frame carries the whole grant.
 pub const PAGE_USED_BYTES: usize = PAGE_NAME_SET_OFFSET_BYTES + super::nameset::MAXIMUM_BYTES;
 
-const _: () = assert!(PAGE_USED_BYTES <= super::PAGE_BYTES);
+const _: () = assert!(PAGE_USED_BYTES <= crate::PAGE_BYTES);
 
 /// **Write a caretaker's grant page**: `name` at offset 0 as a set of one name, flagged
 /// [`super::nameset::IS_DIRECTORY`] when `is_directory`, and `set`, already encoded by
-/// [`super::nameset::encode`], at [`PAGE_NAME_SET_OFFSET_BYTES`]. An empty `name` is written as an empty
-/// set, which is how a grant with nothing to descend by travels (the root of the granting
-/// program's namespace, or a channel already bound to its directory). An empty `set` is written as an empty set too.
+/// [`super::nameset::encode`], at [`PAGE_NAME_SET_OFFSET_BYTES`]. An empty `name` is written as an
+/// empty set, which is how a grant with nothing to descend by travels (the root of the granting
+/// program's namespace, or a channel already bound to its directory). An empty `set` is written as
+/// an empty set too.
 ///
 /// `None`, with `out` partly written, when `name` is longer than [`MAXIMUM_NAME_BYTES`], `set` is
 /// longer than [`super::nameset::MAXIMUM_BYTES`] or `out` is shorter than [`PAGE_USED_BYTES`].
@@ -199,7 +202,7 @@ const _: () = assert!(PAGE_USED_BYTES <= super::PAGE_BYTES);
 /// `rm` is granted `notes`, and inside it one name too long for any two words.
 ///
 /// ```
-/// use file_system_contract::{grant, nameset};
+/// use file_system_contract::start_conventions::{grant, nameset};
 ///
 /// let long = [b'x'; 200];
 /// let mut set = [0u8; nameset::MAXIMUM_BYTES];
@@ -256,16 +259,16 @@ pub fn page_name(page: &[u8]) -> Option<&[u8]> {
 }
 
 /// **The name set on a caretaker's grant page**, in [`super::nameset`]'s encoding: the bytes from
-/// [`PAGE_NAME_SET_OFFSET_BYTES`] to [`PAGE_USED_BYTES`], or nothing when `page` is shorter. A subtree
-/// caretaker's is empty.
+/// [`PAGE_NAME_SET_OFFSET_BYTES`] to [`PAGE_USED_BYTES`], or nothing when `page` is shorter. A
+/// subtree caretaker's is empty.
 pub fn page_name_set(page: &[u8]) -> &[u8] {
     page.get(PAGE_NAME_SET_OFFSET_BYTES..PAGE_USED_BYTES)
         .unwrap_or(&[])
 }
 
 /// **Whether a caretaker's start words are the ones a grant page goes with**: both name words
-/// zero and no length in the specification word, so the words carry only the rights. Restrictive first: a
-/// caretaker refuses words that still carry a name, rather than reading one of two places.
+/// zero and no length in the specification word, so the words carry only the rights. Restrictive
+/// first: a caretaker refuses words that still carry a name, rather than reading one of two places.
 pub const fn words_carry_no_name(name_lo: u64, name_hi: u64, specification: u64) -> bool {
     name_lo == 0 && name_hi == 0 && matches!(specification_len(specification), Some(0))
 }

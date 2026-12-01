@@ -1,9 +1,10 @@
 //! **Machine-checked proofs (Kani) of the packers and decoders**, beside the rights proofs in
-//! [`directory`]: every field a word carries comes back out unchanged, no field bleeds into another, and
-//! the verb table is total over the opcode space. Behind `#[cfg(kani)]`, so only `cargo kani`
-//! compiles them.
+//! [`directory`]: every field a word carries comes back out unchanged, no field bleeds into
+//! another, and the verb table is total over the opcode space. Behind `#[cfg(kani)]`, so only
+//! `cargo kani` compiles them.
 
 use super::*;
+use start_conventions::{grant, nameset};
 
 /// Falsification: replayable `falsifications/proofs.a_file_request_round_trips.patch`
 /// **A file request word round-trips for every in-range opcode, handle and length, and no field
@@ -11,19 +12,74 @@ use super::*;
 /// the same way.
 #[kani::proof]
 fn a_file_request_round_trips() {
-    let opcode: u64 = kani::any();
+    let operation = file_system::Operation::from(kani::any::<u8>());
     let handle: u64 = kani::any();
     let length: u64 = kani::any();
-    kani::assume(opcode <= 0xff);
     kani::assume(handle <= file_system::MAXIMUM_HANDLE);
     kani::assume(length <= file_system::MAXIMUM_LENGTH_BYTES);
-    let w0 = file_system::request(opcode, handle, length);
-    assert!(operation(w0) == opcode);
-    assert!(file_system::request_handle(w0) == handle);
-    assert!(file_system::request_length_bytes(w0) as u64 == length);
-    let w1 = file_system::rename_destination(handle, length);
-    assert!(file_system::destination_handle(w1) == handle);
-    assert!(file_system::destination_length_bytes(w1) as u64 == length);
+    let first_word = file_system::request(operation, handle, length).unwrap();
+    assert!(file_system::operation(first_word) == operation);
+    assert!(file_system::request_handle(first_word) == handle);
+    assert!(file_system::request_length_bytes(first_word) as u64 == length);
+    let second_word = file_system::rename_destination(handle, length).unwrap();
+    assert!(file_system::destination_handle(second_word) == handle);
+    assert!(file_system::destination_length_bytes(second_word) as u64 == length);
+}
+
+/// Falsification: replayable
+/// `falsifications/proofs.a_file_request_refuses_exactly_what_does_not_fit.patch` **A file request
+/// builder refuses exactly a handle or a length its field cannot hold**, for every operation,
+/// handle and length, and so never masks one into a different request.
+#[kani::proof]
+fn a_file_request_refuses_exactly_what_does_not_fit() {
+    let operation = file_system::Operation::from(kani::any::<u8>());
+    let handle: u64 = kani::any();
+    let length: u64 = kani::any();
+    let fits = handle <= file_system::MAXIMUM_HANDLE && length <= file_system::MAXIMUM_LENGTH_BYTES;
+    assert!(file_system::request(operation, handle, length).is_ok() == fits);
+    assert!(file_system::rename_destination(handle, length).is_ok() == fits);
+}
+
+/// Falsification: replayable
+/// `falsifications/proofs.a_file_decode_refuses_exactly_the_reserved_bits.patch` **A file server's
+/// decoder refuses exactly the bits a verb leaves undefined**, for every pair of words: the length
+/// of a verb that carries none, the second word of a verb that carries none, the top byte of a
+/// rename destination, and the handle and length the badge verbs omit. A request with none of those
+/// set is refused only for its length.
+#[kani::proof]
+fn a_file_decode_refuses_exactly_the_reserved_bits() {
+    use file_system::{DecodeError, Operation, Request};
+    let first_word: u64 = kani::any();
+    let second_word: u64 = kani::any();
+    let operation = file_system::operation(first_word);
+    let handle = file_system::request_handle(first_word);
+    let length = file_system::request_length_bytes(first_word) as u64;
+    let outcome = Request::decode(first_word, second_word);
+    let reserved_set = match verb::of(operation) {
+        Some(verb) => {
+            let rename = matches!(verb.operand(), verb::Operand::Rename);
+            (!verb.carries_len() && length != 0)
+                || (!verb.carries_second_word() && second_word != 0)
+                || (rename && second_word >> OPERATION_SHIFT != 0)
+        }
+        None if operation == Operation::BIND => length != 0,
+        None if operation == Operation::UNBIND || operation == Operation::BIND_SYNC => {
+            handle != 0 || length != 0
+        }
+        None => {
+            assert!(matches!(outcome, Err(DecodeError::UnknownOperation { .. })));
+            return;
+        }
+    };
+    assert!(matches!(outcome, Err(DecodeError::ReservedBitsSet { .. })) == reserved_set);
+    if !reserved_set {
+        let region = if operation == Operation::RENAME {
+            length + file_system::destination_length_bytes(second_word) as u64
+        } else {
+            length
+        };
+        assert!(outcome.is_ok() == (region <= file_system::MAXIMUM_TRANSFER_BYTES as u64));
+    }
 }
 
 /// Falsification: replayable `falsifications/proofs.an_attribute_reply_is_never_an_error.patch`
@@ -44,13 +100,54 @@ fn an_attribute_reply_is_never_an_error() {
 /// **A block request round-trips its count for every count in `1..=TRANSFER_BLOCKS`.**
 #[kani::proof]
 fn a_block_request_round_trips() {
-    let opcode: u64 = kani::any();
+    let operation = block::Operation::from(kani::any::<u8>());
     let blocks: usize = kani::any();
-    kani::assume(opcode <= 0xff);
     kani::assume((1..=block::TRANSFER_BLOCKS).contains(&blocks));
-    let w0 = block::request(opcode, blocks);
-    assert!(operation(w0) == opcode);
-    assert!(block::request_block_count(w0) == Some(blocks));
+    let first_word = block::request(operation, blocks).unwrap();
+    assert!(block::operation(first_word) == operation);
+    assert!(block::request_block_count(first_word) == Some(blocks));
+}
+
+/// Falsification: replayable
+/// `falsifications/proofs.a_block_request_refuses_exactly_what_does_not_fit.patch` **A block
+/// request builder refuses exactly a count outside `1..=TRANSFER_BLOCKS`**, for every operation and
+/// count.
+#[kani::proof]
+fn a_block_request_refuses_exactly_what_does_not_fit() {
+    let operation = block::Operation::from(kani::any::<u8>());
+    let blocks: usize = kani::any();
+    let fits = (1..=block::TRANSFER_BLOCKS).contains(&blocks);
+    assert!(block::request(operation, blocks).is_ok() == fits);
+}
+
+/// Falsification: replayable
+/// `falsifications/proofs.a_block_decode_refuses_exactly_the_reserved_bits.patch` **A block
+/// server's decoder refuses exactly the bits an operation leaves undefined**, for every pair of
+/// words with a known operation: bits 55:8, and the count field and second word of an operation
+/// that moves no blocks. A request with none of those set is refused only for its count.
+#[kani::proof]
+fn a_block_decode_refuses_exactly_the_reserved_bits() {
+    use block::{DecodeError, Operation, Request};
+    let first_word: u64 = kani::any();
+    let second_word: u64 = kani::any();
+    let operation = block::operation(first_word);
+    let outcome = Request::decode(first_word, second_word);
+    let moves_blocks = operation == Operation::READ || operation == Operation::WRITE;
+    let known = moves_blocks
+        || operation == Operation::GET_SIZE_BYTES
+        || operation == Operation::FLUSH
+        || operation == Operation::GET_LOGICAL_BLOCK_BYTES;
+    if !known {
+        assert!(matches!(outcome, Err(DecodeError::UnknownOperation { .. })));
+        return;
+    }
+    let count_field = first_word & 0xff;
+    let reserved_set = (first_word >> 8) & ((1 << 48) - 1) != 0
+        || (!moves_blocks && (count_field != 0 || second_word != 0));
+    assert!(matches!(outcome, Err(DecodeError::ReservedBitsSet { .. })) == reserved_set);
+    if !reserved_set {
+        assert!(outcome.is_ok() == ((count_field as usize) < block::TRANSFER_BLOCKS));
+    }
 }
 
 /// Falsification: replayable `falsifications/proofs.a_packed_name_comes_back_whole.patch`
@@ -75,28 +172,31 @@ fn a_packed_name_comes_back_whole() {
 /// it, for every opcode, without indexing out of bounds.**
 #[kani::proof]
 fn the_verb_table_is_total() {
-    let opcode: u64 = kani::any();
-    match verb::of(opcode) {
+    let operation = file_system::Operation::from(kani::any::<u8>());
+    let inside = (verb::FIRST.0..=verb::LAST.0).contains(&operation.0);
+    match verb::of(operation) {
         Some(row) => {
-            assert!((verb::FIRST..=verb::LAST).contains(&opcode));
-            assert!(row.operation == opcode);
+            assert!(inside);
+            assert!(row.operation() == operation);
         }
-        None => assert!(!(verb::FIRST..=verb::LAST).contains(&opcode)),
+        None => assert!(!inside),
     }
 }
 
 /// Falsification: replayable `falsifications/proofs.a_resolved_request_never_widens.patch`
 /// **The server's path never widens: whatever a request says, including the sentinel that means
 /// "the parent's own rights", the child is a subset of the parent.** `attenuate_never_widens` in
-/// [`directory`] covers `attenuate`; this adds [`directory::Rights::substitute_parent_rights`] in front of it.
+/// [`directory`] covers `attenuate`; this adds [`directory::Rights::substitute_parent_rights`] in
+/// front of it.
 #[kani::proof]
 fn a_resolved_request_never_widens() {
     let parent = directory::Rights::root(kani::any());
     let requested: u64 = kani::any();
     let child = parent.attenuate(parent.substitute_parent_rights(requested));
     assert!(child.bits() & !parent.bits() == 0);
-    // `attenuate` masks whatever `substitute_parent_rights` answers, so the line above alone cannot see `substitute_parent_rights`
-    // widen. The sentinel is the one word `substitute_parent_rights` rewrites, and it must become the parent's own.
+    // `attenuate` masks whatever `substitute_parent_rights` answers, so the line above alone cannot
+    // see `substitute_parent_rights` widen. The sentinel is the one word `substitute_parent_rights`
+    // rewrites, and it must become the parent's own.
     assert!(parent.substitute_parent_rights(directory::rights::PARENT_RIGHTS) == parent.bits());
 }
 
@@ -106,7 +206,8 @@ fn a_resolved_request_never_widens() {
 /// two-byte header, so a buffer of `n` bytes yields at most `n / 2` entries. Kani's unwinding check
 /// proves the loop ends on every buffer of up to eight bytes. Nothing in `next` reads the buffer's
 /// length except through a bounds check, and each step moves forward by at least two bytes, so the
-/// same count bounds a page; `a_page_of_the_smallest_records_walks_to_its_end` in the tests walks one.
+/// same count bounds a page; `a_page_of_the_smallest_records_walks_to_its_end` in the tests walks
+/// one.
 #[kani::proof]
 #[kani::unwind(6)]
 fn the_directory_entry_walk_ends() {
@@ -114,7 +215,8 @@ fn the_directory_entry_walk_ends() {
     let length: usize = kani::any();
     kani::assume(length <= bytes.len());
     let (mut consumed, mut records) = (0, 0);
-    for (name, _) in directory_entry::iter(&bytes[..length]) {
+    for entry in directory_entry::iter(&bytes[..length]) {
+        let name = entry.name;
         consumed += directory_entry::record_len(name.len());
         records += 1;
     }
@@ -172,7 +274,8 @@ fn the_attribute_store_walk_ends() {
     let length: usize = kani::any();
     kani::assume(length <= bytes.len());
     let (mut consumed, mut records) = (0, 0);
-    for (name, _, value) in extended_attribute::store::iter(&bytes[..length]) {
+    for attribute in extended_attribute::store::iter(&bytes[..length]) {
+        let (name, value) = (attribute.name, attribute.value);
         consumed += extended_attribute::store::record_len(name.len(), value.len());
         records += 1;
     }

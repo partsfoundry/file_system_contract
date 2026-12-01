@@ -10,9 +10,9 @@ pub const MAXIMUM_NAMES: usize = 8;
 
 /// **The most bytes of name one set carries, all its names together.** A second bound beside
 /// [`MAXIMUM_NAMES`], for the same stack: a set travels by value through the planner's frames, so
-/// what it costs is its bytes, and holding eight names of [`grant::MAXIMUM_NAME_BYTES`] each would cost
-/// eight times what a set of ordinary names needs. Two of the longest names fit, or eight of 64
-/// bytes. Over it is the same
+/// what it costs is its bytes, and holding eight names of [`grant::MAXIMUM_NAME_BYTES`] each would
+/// cost eight times what a set of ordinary names needs. Two of the longest names fit, or eight of
+/// 64 bytes. Over it is the same
 /// refusal as a ninth name, never a truncation.
 pub const MAXIMUM_NAME_SET_BYTES: usize = 512;
 
@@ -21,7 +21,7 @@ pub const MAXIMUM_NAME_SET_BYTES: usize = 512;
 pub const MAXIMUM_BYTES: usize = 2 * MAXIMUM_NAMES + MAXIMUM_NAME_SET_BYTES + 1;
 
 // A set arrives in one page, and the longest name has to fit in one set.
-const _: () = assert!(MAXIMUM_BYTES <= super::PAGE_BYTES);
+const _: () = assert!(MAXIMUM_BYTES <= crate::PAGE_BYTES);
 const _: () = assert!(MAXIMUM_NAME_SET_BYTES >= 2 * grant::MAXIMUM_NAME_BYTES);
 
 /// Bit 0 of a record's flags byte: this name was a directory when the grant was planned.
@@ -31,8 +31,8 @@ pub const IS_DIRECTORY: u8 = 1 << 0;
 /// is empty or too long, there are more than [`MAXIMUM_NAMES`] of them, or together they are over
 /// [`MAXIMUM_NAME_SET_BYTES`].
 ///
-/// A record is a length byte, a flags byte ([`IS_DIRECTORY`]), then the name; a zero length ends the set,
-/// so a name may not be empty.
+/// A record is a length byte, a flags byte ([`IS_DIRECTORY`]), then the name; a zero length ends
+/// the set, so a name may not be empty.
 ///
 /// **`None` rather than a short write**, for [`MAXIMUM_NAMES`]'s reason: the caller is building a
 /// capability, and a truncated capability is a different capability.
@@ -65,7 +65,8 @@ pub fn encode(names: &[(&[u8], bool)], out: &mut [u8]) -> Option<usize> {
 
 /// Walk an encoded set: `(name, is_directory)` per record. Stops at the terminator, at the first
 /// record that runs off the end, which is what a truncated buffer looks like and must not be
-/// read as a name, and after [`MAXIMUM_NAMES`] records. [`Names::damage_offset`] then tells the
+/// read as a name, at a record whose flags byte sets a bit other than [`IS_DIRECTORY`], and
+/// after [`MAXIMUM_NAMES`] records. [`Names::damage_offset`] then tells the
 /// last two stops from the terminator.
 ///
 /// **The last stop is the contract, not a guess.** [`encode`] never writes more than
@@ -76,7 +77,7 @@ pub fn encode(names: &[(&[u8], bool)], out: &mut [u8]) -> Option<usize> {
 /// # Examples
 ///
 /// ```
-/// use file_system_contract::nameset;
+/// use file_system_contract::start_conventions::nameset;
 ///
 /// let mut set = [0u8; nameset::MAXIMUM_BYTES];
 /// let used = nameset::encode(&[(b"a.txt", false), (b"drafts", true)], &mut set).unwrap();
@@ -129,7 +130,8 @@ pub struct Names<'a> {
 impl Names<'_> {
     /// **Where the walk stopped short of the terminator**, in bytes from the start of the
     /// buffer: `Some` once [`Iterator::next`] has answered `None` at a record that runs off the
-    /// end, at a missing terminator, or at a record past [`MAXIMUM_NAMES`]. `None` while the walk
+    /// end, at a missing terminator, at a flag [`encode`] never writes, or at a record past
+    /// [`MAXIMUM_NAMES`]. `None` while the walk
     /// goes on or when it ended at the terminator.
     pub const fn damage_offset(&self) -> Option<usize> {
         self.damage
@@ -160,10 +162,14 @@ impl<'a> Iterator for Names<'a> {
 }
 
 impl<'a> Names<'a> {
-    /// The record at the front of what is left, or `None` when it runs off the end.
+    /// The record at the front of what is left, or `None` when it runs off the end or sets a
+    /// flag [`encode`] never writes.
     fn read_record(&self) -> Option<(&'a [u8], bool, &'a [u8])> {
         let (&len, rest) = self.buf.split_first()?;
         let (&flags, rest) = rest.split_first()?;
+        if flags & !IS_DIRECTORY != 0 {
+            return None;
+        }
         let (name, rest) = rest.split_at_checked(len as usize)?;
         Some((name, flags & IS_DIRECTORY != 0, rest))
     }

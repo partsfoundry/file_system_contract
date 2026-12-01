@@ -180,7 +180,7 @@ fn a_replacement_keeps_its_position_and_a_new_name_appends() {
         let n = store::set(&blob, name, extended_attribute::RAW, b"v1", &mut out).unwrap();
         blob = out[..n].to_vec();
     }
-    let names = |b: &[u8]| store::iter(b).map(|(n, ..)| n.to_vec()).collect::<Vec<_>>();
+    let names = |b: &[u8]| store::iter(b).map(|a| a.name.to_vec()).collect::<Vec<_>>();
     assert_eq!(
         names(&blob),
         [b"one".to_vec(), b"two".to_vec(), b"three".to_vec()]
@@ -203,8 +203,8 @@ fn a_replacement_keeps_its_position_and_a_new_name_appends() {
 }
 
 /// Removing takes exactly one attribute and leaves the rest byte for byte, and removing what is
-/// not there is [`extended_attribute::ENODATA`] rather than a quiet success. The caller asked about one
-/// specific thing.
+/// not there is [`extended_attribute::ENODATA`] rather than a quiet success. The caller asked about
+/// one specific thing.
 #[test]
 fn removing_takes_one_attribute_and_says_so_when_there_is_none() {
     use extended_attribute::store;
@@ -260,7 +260,7 @@ fn a_torn_blob_reads_back_short_rather_than_wrong() {
             seen < whole,
             "a cut at {cut} produced a whole second record"
         );
-        for (name, _, value) in store::iter(&blob[..cut]) {
+        for store::Attribute { name, value, .. } in store::iter(&blob[..cut]) {
             assert!(
                 !name.is_empty() && value == b"value",
                 "a torn record was read as data"
@@ -275,8 +275,8 @@ fn a_torn_blob_reads_back_short_rather_than_wrong() {
 }
 
 /// A listing round-trips through the page encoding, and the widest listing this contract permits
-/// fits one page **exactly**, which is what lets `LISTXATTR` answer without a cursor. If that
-/// stops being true, the verb needs a cursor and the note needs rewriting.
+/// fits one page **exactly**, which is what lets `LIST_EXTENDED_ATTRIBUTES` answer without a
+/// cursor. If that stops being true, the verb needs a cursor and the note needs rewriting.
 #[test]
 fn the_widest_listing_fits_one_page_and_round_trips() {
     use extended_attribute::store;
@@ -388,8 +388,8 @@ fn an_attribute_record_lays_out_exactly_as_published() {
 /// **An exactly-sized buffer is enough, and a short one refuses rather than crashes.** `set`'s
 /// doc sizes the caller's buffer at `blob.len() + record_len(...)`, so "exactly enough" has to
 /// mean enough; and the filesystem server hands `set` a buffer it sized itself, so a one-byte error
-/// there must come back [`extended_attribute::ENOSPC`] instead of tearing down the serve loop on a slice
-/// bound.
+/// there must come back [`extended_attribute::ENOSPC`] instead of tearing down the serve loop on a
+/// slice bound.
 #[test]
 fn a_record_that_exactly_fits_is_written_and_a_short_buffer_refuses() {
     use extended_attribute::store;
@@ -414,10 +414,11 @@ fn a_record_that_exactly_fits_is_written_and_a_short_buffer_refuses() {
 
 /// **A record wider than the contract is refused when a blob is rewritten, not carried forward.**
 ///
-/// [`extended_attribute::store::set`] and [`extended_attribute::store::remove`] re-emit every untouched record with lengths
-/// read off the blob, not from a bounds-checked caller. A value length is a `u16`, so a torn or
-/// forged blob reaches 65535 where [`extended_attribute::MAXIMUM_VALUE_BYTES`] is 3072, and `write_record`'s own limit
-/// is all that stops it. Every other test builds blobs through `set`, whose `E2BIG` fires first.
+/// [`extended_attribute::store::set`] and [`extended_attribute::store::remove`] re-emit every
+/// untouched record with lengths read off the blob, not from a bounds-checked caller. A value
+/// length is a `u16`, so a torn or forged blob reaches 65535 where
+/// [`extended_attribute::MAXIMUM_VALUE_BYTES`] is 3072, and `write_record`'s own limit is all that
+/// stops it. Every other test builds blobs through `set`, whose `E2BIG` fires first.
 #[test]
 fn a_record_wider_than_the_contract_is_refused_when_a_blob_is_rewritten() {
     use extended_attribute::store::{self, RECORD_HEADER_BYTES};
@@ -510,8 +511,8 @@ fn a_page_of_the_smallest_records_walks_to_its_end() {
 fn a_listing_walk_reports_where_it_stopped_short() {
     use extended_attribute::list;
     let mut page = [0u8; 32];
-    let used = list::encode(&mut page, b"ab").unwrap();
-    let used = used + list::encode(&mut page[used..], b"cd").unwrap();
+    let used = list::encode(b"ab", &mut page).unwrap();
+    let used = used + list::encode(b"cd", &mut page[used..]).unwrap();
     let mut whole = list::iter(&page[..used]);
     assert_eq!(whole.by_ref().count(), 2);
     assert_eq!(whole.damage_offset(), None);

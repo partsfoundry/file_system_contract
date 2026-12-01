@@ -1,0 +1,18 @@
+Falsifies `file_system_contract::proofs::a_file_request_refuses_exactly_what_does_not_fit`.
+
+The defect: `file_system::request` accepts a handle one past `MAXIMUM_HANDLE`, so the handle field overflows into the opcode.
+
+Expected to fail: `assert!(file_system::request(operation, handle, length).is_ok() == fits)` at a handle of `MAXIMUM_HANDLE + 1`.
+
+diff --git a/src/file_system.rs b/src/file_system.rs
+--- a/src/file_system.rs
++++ b/src/file_system.rs
+@@ -504,7 +504,7 @@
+ /// The handle and length fields of a request's first word or a rename destination, or the
+ /// refusal of the first that does not fit.
+ const fn pack_handle_and_length(handle: u64, length_bytes: u64) -> Result<u64, RequestError> {
+-    if handle > MAXIMUM_HANDLE {
++    if handle > MAXIMUM_HANDLE + 1 {
+         return Err(RequestError::HandlePastMaximum { handle });
+     }
+     if length_bytes > MAXIMUM_LENGTH_BYTES {

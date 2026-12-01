@@ -1,3 +1,4 @@
+use crate::start_conventions::{grant, nameset};
 use crate::*;
 
 // --- The directory capability ---
@@ -101,9 +102,9 @@ fn a_name_set_round_trips_and_refuses_rather_than_truncating() {
 // recorded as such rather than tested.
 
 /// A name set, byte for byte, in an exact-fit buffer: the length byte and the flags byte per
-/// record (`IS_DIRECTORY` in the flags), the terminator, and one byte less refused. The record cursor is
-/// `n + 2 + name.len()`, and either `+` rotting turns the layout into overlapping records with
-/// every length still adding up.
+/// record (`IS_DIRECTORY` in the flags), the terminator, and one byte less refused. The record
+/// cursor is `n + 2 + name.len()`, and either `+` rotting turns the layout into overlapping records
+/// with every length still adding up.
 #[test]
 fn a_nameset_lays_out_byte_for_byte() {
     let names: [(&[u8], bool); 2] = [(b"ab", false), (b"cde", true)];

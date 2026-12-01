@@ -7,8 +7,8 @@ use std::vec::Vec;
 /// **The crash fixture's two payloads must be the same length**, and the millisecond test that
 /// says so is not pedantry: `WRITE` does not truncate, so the moment B is shorter than A the
 /// recovered file is A's tail with B's head on it, and "exactly A or exactly B" becomes a
-/// question with no answer. That failure was corrected four times before it was understood, and it cost a
-/// day when it was discovered from the far end instead of pinned here.
+/// question with no answer. That failure was corrected four times before it was understood, and it
+/// cost a day when it was discovered from the far end instead of pinned here.
 #[test]
 fn the_crash_payloads_replace_each_other_completely() {
     use crate::crash;
@@ -222,8 +222,8 @@ fn the_walk_totals_are_what_the_shape_adds_up_to() {
     assert_eq!(WALK_BYTES, 138 * 16 + 4096 + 65_536 + 262_144);
     // `rg` finds its pattern once in each of those 138 small files and never in the alphabet.
     assert_eq!(RG_MATCHES, 138);
-    // Four regions at depth 1; chain levels 0..=7 hold two entries at depth i + 2 (2 * (2 + ... + 9)
-    // = 88) and the last holds one at depth 10; 132 files at depth 2 in the other regions.
+    // Four regions at depth 1; chain levels 0..=7 hold two entries at depth i + 2 (2 * (2 + ... +
+    // 9) = 88) and the last holds one at depth 10; 132 files at depth 2 in the other regions.
     assert_eq!(WALK_COMPONENTS, 4 + 88 + 10 + 2 * 132);
 }
 
@@ -234,7 +234,7 @@ fn the_walk_totals_are_what_the_shape_adds_up_to() {
 /// test pass for the wrong reason.
 #[test]
 fn the_subtree_fixture_is_grantable_and_unambiguous() {
-    use file_system_contract::grant;
+    use file_system_contract::start_conventions::grant;
 
     use crate::tree::*;
     for name in [
@@ -321,9 +321,9 @@ fn the_subtree_fixture_is_grantable_and_unambiguous() {
 /// rests on: a receiver reads "the first message is the verdict" as "this run printed nothing".
 ///
 /// `rm` does not use this word. It declares the sink contract, so it ends its report with the
-/// byte-sink contract's `(end_of_stream(), 0, 0)`, pinned over there by `end_of_stream_is_not_a_byte_count`, and sends
-/// its status and count after that on an endpoint of its own. What is checked here is the word the
-/// attackers and the shell witnesses use.
+/// byte-sink contract's `(end_of_stream(), 0, 0)`, pinned over there by
+/// `end_of_stream_is_not_a_byte_count`, and sends its status and count after that on an endpoint of
+/// its own. What is checked here is the word the attackers and the shell witnesses use.
 #[test]
 fn a_text_frame_and_a_verdict_are_told_apart_by_the_first_word() {
     // A frame's first word is a byte count into the two payload words, so 16 is its ceiling.
@@ -337,7 +337,8 @@ fn a_text_frame_and_a_verdict_are_told_apart_by_the_first_word() {
     // And the caretakers' two answers to a descent are told apart the same way, which is what
     // lets init read one word and know whether it holds a capability or a refusal.
     const _: () = assert!(
-        file_system_contract::READY != file_system_contract::DESCENT_REFUSED,
+        file_system_contract::start_conventions::READY
+            != file_system_contract::start_conventions::DESCENT_REFUSED,
         "a caretaker's two possible answers must not be the same word",
     );
 }
@@ -349,7 +350,8 @@ fn a_text_frame_and_a_verdict_are_told_apart_by_the_first_word() {
 /// `every_witness_bit_is_a_distinct_single_bit` checks the bits themselves.
 #[test]
 fn the_attribute_witness_expectation_matches_its_bits() {
-    use file_system_contract::{extended_attribute, grant};
+    use file_system_contract::extended_attribute;
+    use file_system_contract::start_conventions::grant;
 
     use crate::attributes::*;
     let seen = ALL.iter().fold(0, |word, bit| word | bit);
@@ -565,7 +567,7 @@ fn the_plan_holds_the_root_entries_and_every_name_fits() {
     use crate::image::for_each;
     let mut root = Vec::new();
     for_each(|entry| -> Result<(), ()> {
-        assert!(file_system_contract::grant::fits(
+        assert!(file_system_contract::start_conventions::grant::fits(
             entry.path[entry.path.len() - 1]
         ));
         if entry.path.len() == 1 {
@@ -586,7 +588,8 @@ fn the_plan_holds_the_root_entries_and_every_name_fits() {
 
 /// **A body is empty exactly when it holds no bytes, and each byte is the one the body promises.**
 /// A mutation run found `is_empty` and `byte` pinned by nothing: both were free to answer a
-/// constant. The plan holds no empty file, so only a body built here can tell the two answers apart.
+/// constant. The plan holds no empty file, so only a body built here can tell the two answers
+/// apart.
 #[test]
 fn a_body_knows_whether_it_is_empty_and_which_byte_is_where() {
     use crate::{image::Body, walk};

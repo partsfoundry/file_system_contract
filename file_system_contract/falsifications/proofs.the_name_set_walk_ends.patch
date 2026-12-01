@@ -4,10 +4,10 @@ The defect: `nameset::iter` never drops the record it read, so the walk yields t
 
 Expected to fail: the unwinding assertion of the walk's loop.
 
-diff --git a/src/nameset.rs b/src/nameset.rs
---- a/src/nameset.rs
-+++ b/src/nameset.rs
-@@ -154,7 +154,7 @@ impl<'a> Iterator for Names<'a> {
+diff --git a/src/start_conventions/nameset.rs b/src/start_conventions/nameset.rs
+--- a/src/start_conventions/nameset.rs
++++ b/src/start_conventions/nameset.rs
+@@ -156,7 +156,7 @@
          };
          self.at += 2 + name.len();
          self.read += 1;

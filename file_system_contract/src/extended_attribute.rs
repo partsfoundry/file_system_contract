@@ -8,10 +8,10 @@ pub const MAXIMUM_NAME_BYTES: usize = 255;
 
 /// The longest attribute **value**, in bytes.
 ///
-/// Three kibibytes, set by the transport: [`file_system::SETXATTR`] carries a name and a value in one
-/// [`super::PAGE_BYTES`], so `MAXIMUM_NAME_BYTES + MAXIMUM_VALUE_BYTES` must fit 4096 with room to spare. Apple's
-/// `AFP_AfpInfo` is 60 bytes and a `FinderInfo` blob 32, while Samba's `streams_xattr` can ask for
-/// far more.
+/// Three kibibytes, set by the transport: [`file_system::Operation::SET_EXTENDED_ATTRIBUTE`]
+/// carries a name and a value in one [`super::PAGE_BYTES`], so `MAXIMUM_NAME_BYTES +
+/// MAXIMUM_VALUE_BYTES` must fit 4096 with room to spare. Apple's `AFP_AfpInfo` is 60 bytes and a
+/// `FinderInfo` blob 32, while Samba's `streams_xattr` can ask for far more.
 ///
 /// **BUGS.** A larger value is refused with [`E2BIG`], loudly, since a filesystem
 /// declares what it offers and must be truthful; lifting the limit means chunking the transfer.
@@ -19,11 +19,11 @@ pub const MAXIMUM_VALUE_BYTES: usize = 3072;
 
 /// The most attributes one file or directory may carry.
 ///
-/// Sixteen, and it is the number that makes [`file_system::LISTXATTR`] complete in one reply: sixteen
-/// names of [`MAXIMUM_NAME_BYTES`] bytes plus their length prefixes is 4096 bytes, exactly one
-/// [`super::PAGE_BYTES`]. A cursor would otherwise be needed, and a cursored listing can be observed
-/// half-changed, which is a worse property than a ceiling. Samba with `fruit` uses a handful per
-/// file.
+/// Sixteen, and it is the number that makes [`file_system::Operation::LIST_EXTENDED_ATTRIBUTES`]
+/// complete in one reply: sixteen names of [`MAXIMUM_NAME_BYTES`] bytes plus their length prefixes
+/// is 4096 bytes, exactly one [`super::PAGE_BYTES`]. A cursor would otherwise be needed, and a
+/// cursored listing can be observed half-changed, which is a worse property than a ceiling. Samba
+/// with `fruit` uses a handful per file.
 ///
 /// **BUGS.** The seventeenth attribute is [`ENOSPC`], not an eviction.
 pub const MAXIMUM_ATTRIBUTES: usize = 16;
@@ -43,8 +43,8 @@ pub const RAW: u32 = 0;
 /// The POSIX error number, spelled as `errno.h` spells it.
 #[doc(alias = "no data available")]
 pub const ENODATA: i32 = 61;
-/// `ERANGE`: the name is empty, longer than [`MAXIMUM_NAME_BYTES`], or holds a zero byte. A fact about the
-/// name, not about the capability.
+/// `ERANGE`: the name is empty, longer than [`MAXIMUM_NAME_BYTES`], or holds a zero byte. A fact
+/// about the name, not about the capability.
 ///
 /// The POSIX error number, spelled as `errno.h` spells it.
 #[doc(alias = "result out of range")]
@@ -75,17 +75,19 @@ pub const ENOTSUP: i32 = 95;
 
 /// **The reserved name the attribute store lives under**, in the image root.
 ///
-/// Every name-taking verb refuses it with `EINVAL`, as for `..`, and [`file_system::READDIR`] skips it, in
-/// every directory, so no client reaches attributes as ordinary bytes. Recovery does see it:
-/// a host tool that extracts an image and upstream's FUSE (filesystem in userspace) mount carry it out with the files, a decision and not
+/// Every name-taking verb refuses it with `EINVAL`, as for `..`, and
+/// [`file_system::Operation::READ_DIRECTORY`] skips it, in every directory, so no client reaches
+/// attributes as ordinary bytes. Recovery does see it: a host tool that extracts an image and
+/// upstream's FUSE (filesystem in userspace) mount carry it out with the files, a decision and not
 /// a leak.
 ///
-/// **BUGS.** No file anywhere on a filesystem of this stack can be called `.extended-attributes`, at any rights.
+/// **BUGS.** No file anywhere on a filesystem of this stack can be called `.extended-attributes`,
+/// at any rights.
 pub const STORE_DIRECTORY: &str = ".extended-attributes";
 
-/// Pack [`file_system::SETXATTR`]'s second word: the value's type code in the high 32 bits, its length in
-/// the low 32. The name's length rides in the request word's own length field, as every other
-/// verb's payload length does, so the two lengths never share a field.
+/// Pack [`file_system::Operation::SET_EXTENDED_ATTRIBUTE`]'s second word: the value's type code in
+/// the high 32 bits, its length in the low 32. The name's length rides in the request word's own
+/// length field, as every other verb's payload length does, so the two lengths never share a field.
 ///
 /// # Panics
 ///
@@ -95,16 +97,17 @@ pub const fn specification(kind: u32, value_len: u64) -> u64 {
     assert!(value_len <= u32::MAX as u64);
     ((kind as u64) << 32) | value_len
 }
-/// The type code from a [`file_system::SETXATTR`] second word.
-pub const fn specification_kind(w1: u64) -> u32 {
-    (w1 >> 32) as u32
+/// The type code from a [`file_system::Operation::SET_EXTENDED_ATTRIBUTE`] second word.
+pub const fn specification_kind(second_word: u64) -> u32 {
+    (second_word >> 32) as u32
 }
-/// The value length from a [`file_system::SETXATTR`] second word.
-pub const fn specification_value_len(w1: u64) -> usize {
-    (w1 & 0xffff_ffff) as usize
+/// The value length from a [`file_system::Operation::SET_EXTENDED_ATTRIBUTE`] second word.
+pub const fn specification_value_len(second_word: u64) -> usize {
+    (second_word & 0xffff_ffff) as usize
 }
 
-/// Pack [`file_system::GETXATTR`]'s reply: the kind in the high bits, the value's length in the low 32.
+/// Pack [`file_system::Operation::GET_EXTENDED_ATTRIBUTE`]'s reply: the kind in the high bits, the
+/// value's length in the low 32.
 ///
 /// **It is an [`i64`] and it must stay non-negative**, because this whole protocol's error
 /// boundary is "negative is a negated errno" ([`super::error::word`]). That is what costs the kind
@@ -119,24 +122,25 @@ pub const fn reply(kind: u32, value_len: usize) -> i64 {
     assert!(kind <= MAXIMUM_KIND && value_len <= u32::MAX as usize);
     ((kind as i64) << 32) | value_len as i64
 }
-/// The kind of a [`file_system::GETXATTR`] reply. Only meaningful when the reply is non-negative.
-pub const fn reply_kind(r0: i64) -> u32 {
-    ((r0 >> 32) as u32) & MAXIMUM_KIND
+/// The kind of a [`file_system::Operation::GET_EXTENDED_ATTRIBUTE`] reply. Only meaningful when the
+/// reply is non-negative.
+pub const fn reply_kind(reply_word: i64) -> u32 {
+    ((reply_word >> 32) as u32) & MAXIMUM_KIND
 }
-/// The value's length, in bytes, of a [`file_system::GETXATTR`] reply.
-pub const fn reply_value_len(r0: i64) -> usize {
-    (r0 as u64 & 0xffff_ffff) as usize
+/// The value's length, in bytes, of a [`file_system::Operation::GET_EXTENDED_ATTRIBUTE`] reply.
+pub const fn reply_value_len(reply_word: i64) -> usize {
+    (reply_word as u64 & 0xffff_ffff) as usize
 }
 
-/// Whether `name` is a name this store can hold: non-empty, at most [`MAXIMUM_NAME_BYTES`] bytes, and
-/// free of zero bytes.
+/// Whether `name` is a name this store can hold: non-empty, at most [`MAXIMUM_NAME_BYTES`] bytes,
+/// and free of zero bytes.
 ///
 /// **Bytes, not UTF-8, and no namespace prefix is required.** Linux insists on
 /// `user.`/`security.`/`trusted.` because those namespaces mean different privilege; there is no
-/// privilege here to mean, so requiring the prefix would be inventing a policy to enforce. A zero byte is
-/// the one byte refused, because every client that will ever write one of these names (Samba, and
-/// anything speaking the POSIX API) hands it over as a C string, and a name with a zero byte in it
-/// would come back shorter than it went out.
+/// privilege here to mean, so requiring the prefix would be inventing a policy to enforce. A zero
+/// byte is the one byte refused, because every client that will ever write one of these names
+/// (Samba, and anything speaking the POSIX API) hands it over as a C string, and a name with a zero
+/// byte in it would come back shorter than it went out.
 pub const fn is_valid_name(name: &[u8]) -> bool {
     if name.is_empty() || name.len() > MAXIMUM_NAME_BYTES {
         return false;
@@ -151,10 +155,11 @@ pub const fn is_valid_name(name: &[u8]) -> bool {
     true
 }
 
-/// **How [`file_system::LISTXATTR`] packs names into the shared page**: one length byte, then that many
-/// bytes of name, repeated. No flags byte and no type code, because a listing answers "what is
-/// attached" and [`file_system::GETXATTR`] answers "what is it"; carrying the kind here would double the
-/// record header to save a round trip nobody has asked for.
+/// **How [`file_system::Operation::LIST_EXTENDED_ATTRIBUTES`] packs names into the shared page**:
+/// one length byte, then that many bytes of name, repeated. No flags byte and no type code, because
+/// a listing answers "what is attached" and [`file_system::Operation::GET_EXTENDED_ATTRIBUTE`]
+/// answers "what is it"; carrying the kind here would double the record header to save a round trip
+/// nobody has asked for.
 ///
 /// The reply's `r0` is how many bytes were filled, so a client iterates until it has consumed
 /// exactly that many, exactly as [`super::directory_entry`] works.
@@ -166,13 +171,13 @@ pub mod list {
 
     /// The most bytes a complete listing can occupy: every attribute a node may hold, at the
     /// longest name each. Equal to [`super::super::PAGE_BYTES`], which is what lets
-    /// [`super::super::file_system::LISTXATTR`] answer without a cursor.
+    /// [`crate::file_system::Operation::LIST_EXTENDED_ATTRIBUTES`] answer without a cursor.
     pub const MAXIMUM_BYTES: usize =
         super::MAXIMUM_ATTRIBUTES * record_len(super::MAXIMUM_NAME_BYTES);
 
     /// Write one record at the start of `out`, returning its length, or `None` if it does not
     /// fit or the name is not one this store holds.
-    pub fn encode(out: &mut [u8], name: &[u8]) -> Option<usize> {
+    pub fn encode(name: &[u8], out: &mut [u8]) -> Option<usize> {
         let n = record_len(name.len());
         if !super::is_valid_name(name) || out.len() < n {
             return None;
@@ -183,9 +188,10 @@ pub mod list {
     }
 
     /// Walk the records in `buf` (exactly the reply-word count of bytes a
-    /// [`super::super::file_system::LISTXATTR`] reply filled). Stops at a zero length byte and at
-    /// the first record that runs off the end, which is what a truncated reply looks like and must
-    /// not be read as a name. [`Names::damage_offset`] then tells the second stop from the first.
+    /// [`crate::file_system::Operation::LIST_EXTENDED_ATTRIBUTES`] reply filled). Stops at a zero
+    /// length byte and at the first record that runs off the end, which is what a truncated reply
+    /// looks like and must not be read as a name. [`Names::damage_offset`] then tells the second
+    /// stop from the first.
     ///
     /// # Examples
     ///
@@ -193,8 +199,8 @@ pub mod list {
     /// use file_system_contract::extended_attribute::list;
     ///
     /// let mut page = [0u8; list::MAXIMUM_BYTES];
-    /// let mut used = list::encode(&mut page, b"user.comment").unwrap();
-    /// used += list::encode(&mut page[used..], b"user.mime_type").unwrap();
+    /// let mut used = list::encode(b"user.comment", &mut page).unwrap();
+    /// used += list::encode(b"user.mime_type", &mut page[used..]).unwrap();
     ///
     /// let names: Vec<&[u8]> = list::iter(&page[..used]).collect();
     /// assert_eq!(names, [&b"user.comment"[..], &b"user.mime_type"[..]]);
@@ -252,11 +258,12 @@ pub mod list {
 
 /// **The store's on-disk record format, and the layer's semantics as pure functions.**
 ///
-/// One node's attributes are one blob of records, each a [`store::RECORD_HEADER_BYTES`]-byte header (a
-/// name length, a `u32` kind, a `u16` value length, little-endian), then the name, then the value.
-/// The filesystem server keeps one blob per node in a file named for the node's number, the
-/// `u32` its engine identifies the node by ([`store::file_name`]), inside [`STORE_DIRECTORY`], so attributes follow a file across a rename. The
-/// format is public so its rules are host-tested and a recovery tool can read it.
+/// One node's attributes are one blob of records, each a [`store::RECORD_HEADER_BYTES`]-byte header
+/// (a name length, a `u32` kind, a `u16` value length, little-endian), then the name, then the
+/// value. The filesystem server keeps one blob per node in a file named for the node's number, the
+/// `u32` its engine identifies the node by ([`store::file_name`]), inside [`STORE_DIRECTORY`], so
+/// attributes follow a file across a rename. The format is public so its rules are host-tested and
+/// a recovery tool can read it.
 pub mod store {
     use super::{
         E2BIG, ENODATA, ENOSPC, ERANGE, MAXIMUM_ATTRIBUTES, MAXIMUM_KIND, MAXIMUM_VALUE_BYTES,
@@ -271,9 +278,9 @@ pub mod store {
         RECORD_HEADER_BYTES + name_len + value_len
     }
 
-    /// The largest a node's whole blob can be: [`MAXIMUM_ATTRIBUTES`] records at the widest each. This
-    /// is the ceiling on what one node costs the store, and the reason the count limit exists at
-    /// all rather than being left to the disk.
+    /// The largest a node's whole blob can be: [`MAXIMUM_ATTRIBUTES`] records at the widest each.
+    /// This is the ceiling on what one node costs the store, and the reason the count limit exists
+    /// at all rather than being left to the disk.
     pub const MAXIMUM_BYTES: usize =
         MAXIMUM_ATTRIBUTES * record_len(super::MAXIMUM_NAME_BYTES, MAXIMUM_VALUE_BYTES);
 
@@ -295,15 +302,27 @@ pub mod store {
         out
     }
 
-    /// Walk a blob's records: `(name, kind, value)` each.
+    /// **One attribute, as a blob's record carries it.**
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    #[non_exhaustive]
+    pub struct Attribute<'a> {
+        /// The attribute's name.
+        pub name: &'a [u8],
+        /// Its type code, which the store keeps and never interprets.
+        pub kind: u32,
+        /// Its value.
+        pub value: &'a [u8],
+    }
+
+    /// Walk a blob's records: one [`Attribute`] each.
     ///
     /// Stops at a zero name length and at the end of the blob, which is where a blob ends, and at
     /// the first record that runs off the end. That last stop is what a **truncated** blob looks
     /// like, and it may not be read as an attribute: a torn write that left half a record behind
     /// must produce fewer attributes, never a value with somebody else's bytes on the end of it. It
-    /// stops too at a record whose kind is past [`super::MAXIMUM_KIND`], which [`set`] never writes,
-    /// so a damaged blob cannot hand [`super::reply`] a kind it refuses. [`Records::damage_offset`]
-    /// tells these last two stops from the end.
+    /// stops too at a record whose kind is past [`super::MAXIMUM_KIND`], which [`set`] never
+    /// writes, so a damaged blob cannot hand [`super::reply`] a kind it refuses.
+    /// [`Records::damage_offset`] tells these last two stops from the end.
     pub fn iter(blob: &[u8]) -> Records<'_> {
         Records {
             blob,
@@ -320,8 +339,8 @@ pub mod store {
     /// The value and kind of one attribute, or `None` if it is not set.
     pub fn get<'a>(blob: &'a [u8], name: &[u8]) -> Option<(u32, &'a [u8])> {
         iter(blob)
-            .find(|(n, ..)| *n == name)
-            .map(|(_, k, v)| (k, v))
+            .find(|attribute| attribute.name == name)
+            .map(|attribute| (attribute.kind, attribute.value))
     }
 
     /// Write the [`super::list`] records for every attribute in `blob` into `out`, returning the
@@ -329,8 +348,8 @@ pub mod store {
     /// stops before the record that will not fit rather than splitting one.
     pub fn list(blob: &[u8], out: &mut [u8]) -> usize {
         let mut used = 0;
-        for (name, ..) in iter(blob) {
-            match super::list::encode(&mut out[used..], name) {
+        for attribute in iter(blob) {
+            match super::list::encode(attribute.name, &mut out[used..]) {
                 Some(n) => used += n,
                 None => break,
             }
@@ -339,8 +358,9 @@ pub mod store {
     }
 
     /// **Set `name` to `value`, producing the new blob in `out` and returning its length.** An
-    /// existing attribute is replaced in place, so [`super::super::file_system::LISTXATTR`]'s order does not
-    /// shuffle; a new one is appended.
+    /// existing attribute is replaced in place, so
+    /// [`crate::file_system::Operation::LIST_EXTENDED_ATTRIBUTES`]'s order does not shuffle; a new
+    /// one is appended.
     ///
     /// `out` must hold `blob.len() + record_len(name.len(), value.len())`, which is enough for any
     /// blob this function wrote. A damaged blob that holds `name` twice has both copies replaced,
@@ -348,11 +368,11 @@ pub mod store {
     ///
     /// # Errors
     ///
-    /// [`EditError::Rejected`] with the errno a server answers as it stands: [`ERANGE`] for a name the store cannot hold, [`E2BIG`] for a value past
-    /// [`MAXIMUM_VALUE_BYTES`], `EINVAL` (22) for a kind past [`MAXIMUM_KIND`], and [`ENOSPC`] for
-    /// a seventeenth attribute or an `out` too short. [`EditError::Damaged`] for a blob whose walk
-    /// stopped short of its end ([`Records::damage_offset`]), so the edit never drops what follows
-    /// the damage.
+    /// [`EditError::Rejected`] with the errno a server answers as it stands: [`ERANGE`] for a name
+    /// the store cannot hold, [`E2BIG`] for a value past [`MAXIMUM_VALUE_BYTES`], `EINVAL` (22) for
+    /// a kind past [`MAXIMUM_KIND`], and [`ENOSPC`] for a seventeenth attribute or an `out` too
+    /// short. [`EditError::Damaged`] for a blob whose walk stopped short of its end
+    /// ([`Records::damage_offset`]), so the edit never drops what follows the damage.
     ///
     /// # Examples
     ///
@@ -402,12 +422,12 @@ pub mod store {
         let no_room = EditError::Rejected { code: ENOSPC };
         let mut used = 0;
         let mut replaced = false;
-        for (n, k, v) in iter(blob) {
-            let (n, k, v) = if n == name {
+        for attribute in iter(blob) {
+            let (n, k, v) = if attribute.name == name {
                 replaced = true;
                 (name, kind, value)
             } else {
-                (n, k, v)
+                (attribute.name, attribute.kind, attribute.value)
             };
             used += write_record(&mut out[used..], n, k, v).ok_or(no_room)?;
         }
@@ -457,13 +477,18 @@ pub mod store {
         }
         let mut used = 0;
         let mut found = false;
-        for (n, k, v) in iter(blob) {
-            if n == name {
+        for attribute in iter(blob) {
+            if attribute.name == name {
                 found = true;
                 continue;
             }
-            used += write_record(&mut out[used..], n, k, v)
-                .ok_or(EditError::Rejected { code: ENOSPC })?;
+            used += write_record(
+                &mut out[used..],
+                attribute.name,
+                attribute.kind,
+                attribute.value,
+            )
+            .ok_or(EditError::Rejected { code: ENOSPC })?;
         }
         if found {
             Ok(used)
@@ -546,7 +571,7 @@ pub mod store {
     }
 
     impl<'a> Iterator for Records<'a> {
-        type Item = (&'a [u8], u32, &'a [u8]);
+        type Item = Attribute<'a>;
 
         fn next(&mut self) -> Option<Self::Item> {
             if self.blob.get(self.at).is_none_or(|&name_len| name_len == 0) {
@@ -556,7 +581,7 @@ pub mod store {
                 self.damage = Some(self.at);
                 return None;
             };
-            self.at += record_len(record.0.len(), record.2.len());
+            self.at += record_len(record.name.len(), record.value.len());
             Some(record)
         }
     }
@@ -564,7 +589,7 @@ pub mod store {
     impl<'a> Records<'a> {
         /// The record at the walk's position, or `None` when it runs off the end or carries a
         /// kind [`set`] never writes.
-        fn read(&self) -> Option<(&'a [u8], u32, &'a [u8])> {
+        fn read(&self) -> Option<Attribute<'a>> {
             let head = self.blob.get(self.at..self.at + RECORD_HEADER_BYTES)?;
             let name_len = head[0] as usize;
             let kind = u32::from_le_bytes([head[1], head[2], head[3], head[4]]);
@@ -577,7 +602,7 @@ pub mod store {
             let value = self
                 .blob
                 .get(body + name_len..body + name_len + value_len)?;
-            Some((name, kind, value))
+            Some(Attribute { name, kind, value })
         }
     }
 
@@ -586,17 +611,21 @@ pub mod store {
 
 use super::{directory, file_system};
 
-/// A [`file_system::SETXATTR`] carries a name and a value in one page, so the two limits together must
-/// leave the transport room. Checked at compile time because both sides are constants: a change
-/// that broke it should fail the build rather than wait for a request that happens to be wide.
+/// A [`file_system::Operation::SET_EXTENDED_ATTRIBUTE`] carries a name and a value in one page, so
+/// the two limits together must leave the transport room. Checked at compile time because both
+/// sides are constants: a change that broke it should fail the build rather than wait for a request
+/// that happens to be wide.
 const _: () = assert!(MAXIMUM_NAME_BYTES + MAXIMUM_VALUE_BYTES <= super::PAGE_BYTES);
-/// And a complete listing must fit one page, which is what lets [`file_system::LISTXATTR`] have no cursor.
+/// And a complete listing must fit one page, which is what lets
+/// [`file_system::Operation::LIST_EXTENDED_ATTRIBUTES`] have no cursor.
 const _: () = assert!(list::MAXIMUM_BYTES <= super::PAGE_BYTES);
 /// The four verbs must not collide with the thirteen that were already on the wire.
-const _: () =
-    assert!(file_system::GETXATTR > file_system::RMDIR && file_system::REMOVEXATTR <= 0xff);
-/// The rights these verbs consult are the ones [`file_system::READ`] and [`file_system::WRITE`] consult; nothing
-/// here invents a rung, so a mask this module needs is a mask the ladder already defines.
+const _: () = assert!(
+    file_system::Operation::GET_EXTENDED_ATTRIBUTE.0 > file_system::Operation::REMOVE_DIRECTORY.0
+);
+/// The rights these verbs consult are the ones [`file_system::Operation::READ`] and
+/// [`file_system::Operation::WRITE`] consult; nothing here invents a rung, so a mask this module
+/// needs is a mask the ladder already defines.
 const _: () =
     assert!((directory::rights::READ | directory::rights::WRITE) & !directory::rights::ALL == 0);
 

@@ -1,0 +1,18 @@
+Falsifies `file_system_contract::proofs::a_block_request_refuses_exactly_what_does_not_fit`.
+
+The defect: `block::request` accepts a count one past `TRANSFER_BLOCKS`.
+
+Expected to fail: `assert!(block::request(operation, blocks).is_ok() == fits)` at a count of `TRANSFER_BLOCKS + 1`.
+
+diff --git a/src/block.rs b/src/block.rs
+--- a/src/block.rs
++++ b/src/block.rs
+@@ -144,7 +144,7 @@
+ /// # Ok::<(), RequestError>(())
+ /// ```
+ pub const fn request(operation: Operation, blocks: usize) -> Result<u64, RequestError> {
+-    if blocks < 1 || blocks > TRANSFER_BLOCKS {
++    if blocks < 1 || blocks > TRANSFER_BLOCKS + 1 {
+         return Err(RequestError::BlockCountOutOfRange { blocks });
+     }
+     Ok(((operation.0 as u64) << super::OPERATION_SHIFT) | (blocks as u64 - 1))

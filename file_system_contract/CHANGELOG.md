@@ -6,16 +6,44 @@ it.
 ## Unreleased
 
 - First version.
-- `block::GET_LOGICAL_BLOCK_BYTES` (opcode 5): a block server reports its device's logical block
-  size, so a filesystem server can write structures laid out in it. An addition: `block::VERSION`
-  stays 1, and an older server answers `EINVAL`.
+- `block::Operation::GET_LOGICAL_BLOCK_BYTES` (opcode 5): a block server reports its device's
+  logical block size, so a filesystem server can write structures laid out in it.
+- `block::VERSION` and `file_system::VERSION` are `1 << 16` (1.0). Any change a peer can see
+  raises the breaking part, a new verb included. A peer then never guesses whether an addition
+  breaks it.
+- An opcode is an `Operation` struct over the byte in each protocol. A word of the wrong protocol
+  then fails to type-check, and an unknown opcode survives a round trip.
+- `OPERATION_SHIFT` stays at the crate root, shared by both protocols. The root `request` and
+  `operation` are gone, since each protocol has its own.
+- `block::request`, `file_system::request` and `file_system::rename_destination` answer a
+  `Result`. They refuse a count, handle or length that does not fit rather than mask it into a
+  different request.
+- `block::Request::decode` and `file_system::Request::decode` read a request for a server. They
+  refuse an unknown operation, a set reserved bit, an unused word that is not zero and a count
+  past the shared region. Every unused bit then stays free for a later version.
+- A directory record or a name-set record that sets an unknown flag bit is damage, for the same
+  reason.
+- Eleven verbs take spelled-out names, such as `GET_SIZE_BYTES`, `READ_DIRECTORY` and
+  `SYNCHRONIZE`. Each keeps its POSIX name as a search alias. No wire number changes.
+- The verb table and the per-file policy table are private. `verb::of`, `verb::iter`,
+  `file_grant::of` and `file_grant::iter` reach them instead.
+- `Verb`, `Operand` and `Policy` are `#[non_exhaustive]`, and methods read a `Verb`. A row can
+  then grow without breaking a caller. `carries_w1` is `carries_second_word`.
+- `grant`, `nameset`, `file_grant`, `READY` and `DESCENT_REFUSED` move into
+  `start_conventions`. They are one system's start conventions, and neither interface carries
+  them.
+- Every encoder takes the output buffer last, so each one reads the same way: what to write, then
+  where.
+- `VolumeStatistics`, `directory_entry::Entry` and `store::Attribute` replace tuples. Each is a
+  `#[non_exhaustive]` struct, so a later version can add a field and a caller names what it reads.
+- Parameters that hold a whole word are `first_word`, `second_word` and `reply_word`.
 - The four record walks report where they stopped short (`damage_offset`), and `store::set` and
   `store::remove` answer `store::EditError`, refusing a damaged blob as `Damaged` with its offset
   rather than writing back only the records before the damage.
-- `grant::unpack_name` and `grant::specification_len` answer `None` for a length past the limit
-  instead of clamping it.
+- `start_conventions::grant::unpack_name` and `start_conventions::grant::specification_len`
+  answer `None` for a length past the limit instead of clamping it.
 - `directory::Rights` prints its rights by name and compares and hashes; `verb::Verb`,
-  `verb::Operand` and `file_grant::Policy` hash.
+  `verb::Operand` and `start_conventions::file_grant::Policy` hash.
 - The documentation defines the call, the reply word, the shared region, a caretaker and the
   start words, and names no particular filesystem engine or system program.
 
