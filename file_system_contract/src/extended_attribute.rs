@@ -182,17 +182,52 @@ pub mod list {
         Some(n)
     }
 
-    /// Walk the records in `buf` (exactly the `r0` bytes a [`super::super::file_system::LISTXATTR`] reply
-    /// filled). Stops at a zero length byte and at the first record that runs off the end, which
-    /// is what a truncated reply looks like and must not be read as a name.
+    /// Walk the records in `buf` (exactly the reply-word count of bytes a
+    /// [`super::super::file_system::LISTXATTR`] reply filled). Stops at a zero length byte and at
+    /// the first record that runs off the end, which is what a truncated reply looks like and must
+    /// not be read as a name. [`Names::damage_offset`] then tells the second stop from the first.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use file_system_contract::extended_attribute::list;
+    ///
+    /// let mut page = [0u8; list::MAXIMUM_BYTES];
+    /// let mut used = list::encode(&mut page, b"user.comment").unwrap();
+    /// used += list::encode(&mut page[used..], b"user.mime_type").unwrap();
+    ///
+    /// let names: Vec<&[u8]> = list::iter(&page[..used]).collect();
+    /// assert_eq!(names, [&b"user.comment"[..], &b"user.mime_type"[..]]);
+    ///
+    /// // A reply cut inside its second record ends early, and says where.
+    /// let mut cut = list::iter(&page[..used - 1]);
+    /// assert_eq!(cut.by_ref().count(), 1);
+    /// assert_eq!(cut.damage_offset(), Some(13));
+    /// ```
     pub fn iter(buf: &[u8]) -> Names<'_> {
-        Names { buf, at: 0 }
+        Names {
+            buf,
+            at: 0,
+            damage: None,
+        }
     }
 
     /// The iterator [`iter`] returns.
+    #[derive(Clone, Debug)]
     pub struct Names<'a> {
         buf: &'a [u8],
         at: usize,
+        damage: Option<usize>,
+    }
+
+    impl Names<'_> {
+        /// **Where the walk stopped at a record it could not read**, in bytes from the start of
+        /// the buffer: `Some` once [`Iterator::next`] has answered `None` at a record that runs
+        /// off the end, and `None` while the walk goes on or when it ended at the buffer's end or
+        /// a zero length byte.
+        pub const fn damage_offset(&self) -> Option<usize> {
+            self.damage
+        }
     }
 
     impl<'a> Iterator for Names<'a> {
@@ -203,19 +238,24 @@ pub mod list {
             if len == 0 {
                 return None;
             }
-            let name = self.buf.get(self.at + 1..self.at + 1 + len)?;
+            let Some(name) = self.buf.get(self.at + 1..self.at + 1 + len) else {
+                self.damage = Some(self.at);
+                return None;
+            };
             self.at += record_len(len);
             Some(name)
         }
     }
+
+    impl core::iter::FusedIterator for Names<'_> {}
 }
 
 /// **The store's on-disk record format, and the layer's semantics as pure functions.**
 ///
 /// One node's attributes are one blob of records, each a [`store::RECORD_HEADER_BYTES`]-byte header (a
 /// name length, a `u32` kind, a `u16` value length, little-endian), then the name, then the value.
-/// The filesystem server keeps one blob per node in a file named for the node's `TreePtr` id
-/// ([`store::file_name`]) inside [`STORE_DIRECTORY`], so attributes follow a file across a rename. The
+/// The filesystem server keeps one blob per node in a file named for the node's number, the
+/// `u32` its engine identifies the node by ([`store::file_name`]), inside [`STORE_DIRECTORY`], so attributes follow a file across a rename. The
 /// format is public so its rules are host-tested and a recovery tool can read it.
 pub mod store {
     use super::{
@@ -237,7 +277,7 @@ pub mod store {
     pub const MAXIMUM_BYTES: usize =
         MAXIMUM_ATTRIBUTES * record_len(super::MAXIMUM_NAME_BYTES, MAXIMUM_VALUE_BYTES);
 
-    /// The name of the file that holds a node's blob: its `TreePtr` id in lowercase hex, always
+    /// The name of the file that holds a node's blob: its node number in lowercase hex, always
     /// eight characters, so the store directory's entries sort and read predictably in a
     /// recovery listing.
     pub const fn file_name(node_id: u32) -> [u8; 8] {
@@ -257,14 +297,19 @@ pub mod store {
 
     /// Walk a blob's records: `(name, kind, value)` each.
     ///
-    /// Stops at a zero name length and at the first record that runs off the end. Both are what a
-    /// **truncated or zero-padded** blob looks like, and neither may be read as an attribute: a
-    /// torn write that left half a record behind must produce fewer attributes, never a value
-    /// with somebody else's bytes on the end of it. It stops too at a record whose kind is past
-    /// [`super::MAXIMUM_KIND`], which [`set`] never writes, so a damaged blob cannot hand
-    /// [`super::reply`] a kind it refuses.
+    /// Stops at a zero name length and at the end of the blob, which is where a blob ends, and at
+    /// the first record that runs off the end. That last stop is what a **truncated** blob looks
+    /// like, and it may not be read as an attribute: a torn write that left half a record behind
+    /// must produce fewer attributes, never a value with somebody else's bytes on the end of it. It
+    /// stops too at a record whose kind is past [`super::MAXIMUM_KIND`], which [`set`] never writes,
+    /// so a damaged blob cannot hand [`super::reply`] a kind it refuses. [`Records::damage_offset`]
+    /// tells these last two stops from the end.
     pub fn iter(blob: &[u8]) -> Records<'_> {
-        Records { blob, at: 0 }
+        Records {
+            blob,
+            at: 0,
+            damage: None,
+        }
     }
 
     /// How many attributes a blob holds.
@@ -298,25 +343,63 @@ pub mod store {
     /// shuffle; a new one is appended.
     ///
     /// `out` must hold `blob.len() + record_len(name.len(), value.len())`, which is enough for any
-    /// blob this function wrote; a shorter one is [`ENOSPC`]. A damaged blob that holds `name`
-    /// twice has both copies replaced, so a longer value can need more room than that and is
-    /// [`ENOSPC`] too. Errors are the engine's errnos, as below the serve loop.
+    /// blob this function wrote. A damaged blob that holds `name` twice has both copies replaced,
+    /// so a longer value can need more room than that.
+    ///
+    /// # Errors
+    ///
+    /// [`EditError::Rejected`] with the errno a server answers as it stands: [`ERANGE`] for a name the store cannot hold, [`E2BIG`] for a value past
+    /// [`MAXIMUM_VALUE_BYTES`], `EINVAL` (22) for a kind past [`MAXIMUM_KIND`], and [`ENOSPC`] for
+    /// a seventeenth attribute or an `out` too short. [`EditError::Damaged`] for a blob whose walk
+    /// stopped short of its end ([`Records::damage_offset`]), so the edit never drops what follows
+    /// the damage.
+    ///
+    /// # Examples
+    ///
+    /// A node with no attributes gains one and has it replaced.
+    ///
+    /// ```
+    /// use file_system_contract::extended_attribute::{RAW, store};
+    ///
+    /// let mut blob = [0u8; 64];
+    /// let n = store::set(&[], b"user.comment", RAW, b"draft", &mut blob)?;
+    /// assert_eq!(store::get(&blob[..n], b"user.comment"), Some((RAW, &b"draft"[..])));
+    ///
+    /// let mut replaced = [0u8; 64];
+    /// let n = store::set(&blob[..n], b"user.comment", RAW, b"final", &mut replaced)?;
+    /// assert_eq!(store::count(&replaced[..n]), 1);
+    ///
+    /// // A blob cut inside its record is damaged, and an edit refuses it rather than drop it.
+    /// assert_eq!(
+    ///     store::set(&replaced[..n - 1], b"user.title", RAW, b"x", &mut blob),
+    ///     Err(store::EditError::Damaged { offset: 0 }),
+    /// );
+    /// # Ok::<(), store::EditError>(())
+    /// ```
     pub fn set(
         blob: &[u8],
         name: &[u8],
         kind: u32,
         value: &[u8],
         out: &mut [u8],
-    ) -> Result<usize, i32> {
+    ) -> Result<usize, EditError> {
         if !is_valid_name(name) {
-            return Err(ERANGE);
+            return Err(EditError::Rejected { code: ERANGE });
         }
         if value.len() > MAXIMUM_VALUE_BYTES {
-            return Err(E2BIG);
+            return Err(EditError::Rejected { code: E2BIG });
         }
         if kind > MAXIMUM_KIND {
-            return Err(system_call_einval());
+            return Err(EditError::Rejected {
+                code: system_call_einval(),
+            });
         }
+        let mut walk = iter(blob);
+        let records = walk.by_ref().count();
+        if let Some(offset) = walk.damage_offset() {
+            return Err(EditError::Damaged { offset });
+        }
+        let no_room = EditError::Rejected { code: ENOSPC };
         let mut used = 0;
         let mut replaced = false;
         for (n, k, v) in iter(blob) {
@@ -326,23 +409,51 @@ pub mod store {
             } else {
                 (n, k, v)
             };
-            used += write_record(&mut out[used..], n, k, v).ok_or(ENOSPC)?;
+            used += write_record(&mut out[used..], n, k, v).ok_or(no_room)?;
         }
         if !replaced {
-            if count(blob) >= MAXIMUM_ATTRIBUTES {
-                return Err(ENOSPC);
+            if records >= MAXIMUM_ATTRIBUTES {
+                return Err(no_room);
             }
-            used += write_record(&mut out[used..], name, kind, value).ok_or(ENOSPC)?;
+            used += write_record(&mut out[used..], name, kind, value).ok_or(no_room)?;
         }
         Ok(used)
     }
 
-    /// **Remove `name`, producing the new blob in `out` and returning its length.** [`ENODATA`]
-    /// if it was not set: the caller asked about one specific thing, so "it was not there" is the
-    /// answer rather than a silent success. `out` must be at least `blob.len()`.
-    pub fn remove(blob: &[u8], name: &[u8], out: &mut [u8]) -> Result<usize, i32> {
+    /// **Remove `name`, producing the new blob in `out` and returning its length.** `out` must be
+    /// at least `blob.len()`.
+    ///
+    /// # Errors
+    ///
+    /// [`EditError::Rejected`] with [`ERANGE`] for a name the store cannot hold, with
+    /// [`ENODATA`] when `name` was not set (the caller asked about one specific thing, so "it was
+    /// not there" is the answer rather than a silent success), and with [`ENOSPC`] when a record
+    /// the walk read is one the store never writes. [`EditError::Damaged`] for a blob whose walk
+    /// stopped short of its end, as [`set`] refuses one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use file_system_contract::extended_attribute::{ENODATA, RAW, store};
+    ///
+    /// let mut blob = [0u8; 64];
+    /// let n = store::set(&[], b"user.comment", RAW, b"draft", &mut blob)?;
+    /// let mut emptied = [0u8; 64];
+    /// assert_eq!(store::remove(&blob[..n], b"user.comment", &mut emptied)?, 0);
+    /// assert_eq!(
+    ///     store::remove(&[], b"user.comment", &mut emptied),
+    ///     Err(store::EditError::Rejected { code: ENODATA }),
+    /// );
+    /// # Ok::<(), store::EditError>(())
+    /// ```
+    pub fn remove(blob: &[u8], name: &[u8], out: &mut [u8]) -> Result<usize, EditError> {
         if !is_valid_name(name) {
-            return Err(ERANGE);
+            return Err(EditError::Rejected { code: ERANGE });
+        }
+        let mut walk = iter(blob);
+        walk.by_ref().for_each(drop);
+        if let Some(offset) = walk.damage_offset() {
+            return Err(EditError::Damaged { offset });
         }
         let mut used = 0;
         let mut found = false;
@@ -351,10 +462,46 @@ pub mod store {
                 found = true;
                 continue;
             }
-            used += write_record(&mut out[used..], n, k, v).ok_or(ENOSPC)?;
+            used += write_record(&mut out[used..], n, k, v)
+                .ok_or(EditError::Rejected { code: ENOSPC })?;
         }
-        if found { Ok(used) } else { Err(ENODATA) }
+        if found {
+            Ok(used)
+        } else {
+            Err(EditError::Rejected { code: ENODATA })
+        }
     }
+
+    /// **Why [`set`] or [`remove`] refused**: an error number for the serve loop to answer, or
+    /// damage in the blob, with its offset.
+    #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+    #[non_exhaustive]
+    pub enum EditError {
+        /// The request was refused with this error number, one the serve loop answers as it is.
+        Rejected {
+            /// The error number: [`ERANGE`], [`E2BIG`], `EINVAL`, [`ENOSPC`] or [`ENODATA`].
+            code: i32,
+        },
+        /// The blob holds a record the walk could not read, so an edit would drop it and every
+        /// record after it. The store needs repair, which is the server's to report.
+        Damaged {
+            /// Where the unreadable record starts, in bytes from the start of the blob.
+            offset: usize,
+        },
+    }
+
+    impl core::fmt::Display for EditError {
+        fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            match self {
+                Self::Rejected { code } => write!(f, "the edit was refused with error {code}"),
+                Self::Damaged { offset } => {
+                    write!(f, "the attribute store is damaged at byte {offset}")
+                }
+            }
+        }
+    }
+
+    impl core::error::Error for EditError {}
 
     /// `EINVAL`, spelled here so this module needs no dependency on the error crate. The kind
     /// field is the only thing that answers it: a code with bit 31 set cannot ride home in a
@@ -381,20 +528,45 @@ pub mod store {
     }
 
     /// The iterator [`iter`] returns.
+    #[derive(Clone, Debug)]
     pub struct Records<'a> {
         blob: &'a [u8],
         at: usize,
+        damage: Option<usize>,
+    }
+
+    impl Records<'_> {
+        /// **Where the walk stopped at a record it could not read**, in bytes from the start of
+        /// the blob: `Some` once [`Iterator::next`] has answered `None` at a record that runs off
+        /// the end or carries a kind past [`super::MAXIMUM_KIND`], and `None` while the walk goes
+        /// on or when it ended at the blob's end or a zero name length.
+        pub const fn damage_offset(&self) -> Option<usize> {
+            self.damage
+        }
     }
 
     impl<'a> Iterator for Records<'a> {
         type Item = (&'a [u8], u32, &'a [u8]);
 
         fn next(&mut self) -> Option<Self::Item> {
-            let head = self.blob.get(self.at..self.at + RECORD_HEADER_BYTES)?;
-            let name_len = head[0] as usize;
-            if name_len == 0 {
+            if self.blob.get(self.at).is_none_or(|&name_len| name_len == 0) {
                 return None;
             }
+            let Some(record) = self.read() else {
+                self.damage = Some(self.at);
+                return None;
+            };
+            self.at += record_len(record.0.len(), record.2.len());
+            Some(record)
+        }
+    }
+
+    impl<'a> Records<'a> {
+        /// The record at the walk's position, or `None` when it runs off the end or carries a
+        /// kind [`set`] never writes.
+        fn read(&self) -> Option<(&'a [u8], u32, &'a [u8])> {
+            let head = self.blob.get(self.at..self.at + RECORD_HEADER_BYTES)?;
+            let name_len = head[0] as usize;
             let kind = u32::from_le_bytes([head[1], head[2], head[3], head[4]]);
             if kind > super::MAXIMUM_KIND {
                 return None;
@@ -405,10 +577,11 @@ pub mod store {
             let value = self
                 .blob
                 .get(body + name_len..body + name_len + value_len)?;
-            self.at += record_len(name_len, value_len);
             Some((name, kind, value))
         }
     }
+
+    impl core::iter::FusedIterator for Records<'_> {}
 }
 
 use super::{directory, file_system};

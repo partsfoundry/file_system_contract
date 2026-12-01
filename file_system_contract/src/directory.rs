@@ -169,8 +169,53 @@ pub const fn explain(errno: i32) -> &'static str {
 /// assert_eq!(narrower.bits(), logs.bits());
 /// assert!(narrower.denies_all(directory::rights::REMOVE));
 /// ```
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Rights(u64);
+
+/// Each right's name, in bit order, for [`Rights`]'s `Debug`.
+const RIGHT_NAMES: [(u64, &str); 7] = [
+    (rights::ENUMERATE, "ENUMERATE"),
+    (rights::READ, "READ"),
+    (rights::WRITE, "WRITE"),
+    (rights::CREATE, "CREATE"),
+    (rights::REMOVE, "REMOVE"),
+    (rights::DESCEND, "DESCEND"),
+    (rights::SET_MODIFICATION_TIME_AT, "SET_MODIFICATION_TIME_AT"),
+];
+
+const _: () = assert!(
+    RIGHT_NAMES[0].0
+        | RIGHT_NAMES[1].0
+        | RIGHT_NAMES[2].0
+        | RIGHT_NAMES[3].0
+        | RIGHT_NAMES[4].0
+        | RIGHT_NAMES[5].0
+        | RIGHT_NAMES[6].0
+        == rights::ALL,
+    "every right needs a name in RIGHT_NAMES"
+);
+
+/// Names the rights, as `Rights(ENUMERATE | DESCEND | REMOVE)`, and an empty set as
+/// `Rights(0x0)`.
+impl core::fmt::Debug for Rights {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("Rights(")?;
+        let mut first = true;
+        for (bit, name) in RIGHT_NAMES {
+            if self.0 & bit != 0 {
+                if !first {
+                    f.write_str(" | ")?;
+                }
+                f.write_str(name)?;
+                first = false;
+            }
+        }
+        if first {
+            f.write_str("0x0")?;
+        }
+        f.write_str(")")
+    }
+}
 
 impl Rights {
     /// The rights the endpoint's bound directory carries. This is the only place a rights set is

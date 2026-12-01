@@ -8,6 +8,24 @@
 //! [`i64`], a result or the negated errno ([`error::word`]): `-MAXIMUM_ERRNO..=-1` is an error, a
 //! negative word outside it is a protocol violation read as `EPROTO`, and anything else is a
 //! result ([`MAXIMUM_ERRNO`] has the rule whole).
+//!
+//! # Terms
+//!
+//! - **The call** is the two words a client sends. The first word, `w0` in parameter names, packs
+//!   the operation in its top byte ([`OPERATION_SHIFT`]) and, for a file request, a handle and a
+//!   length below it. The second word, `w1`, carries the operand: a block index, a rights mask,
+//!   a badge or a value, as each operation says.
+//! - **The reply word** is the first word that comes back, `r0`: a result, or a negated errno. A
+//!   few operations also answer a second word, `r1`, and say so.
+//! - **The shared region** is the memory both parties map before the first call, one page or
+//!   more. A name, a record or a payload travels there; the words carry only its length.
+//! - **A caretaker** is a server that holds a capability on a client's behalf and serves the same
+//!   [`file_system`] protocol over a narrower grant: one file ([`grant`]), a set of names
+//!   ([`nameset`]) or a subtree. The client holds only the caretaker's endpoint, so it cannot
+//!   reach past the grant.
+//! - **The start words** are the argument words a caretaker receives when it starts. A short
+//!   granted name rides in two of them ([`grant::pack_name`]); anything longer travels in a grant
+//!   page ([`grant::write_page`]).
 
 #![no_std]
 
@@ -17,11 +35,12 @@
 #[doc = include_str!("../README.md")]
 struct ReadmeExample;
 
-/// One page, in bytes, and one RedoxFS block (`redoxfs::BLOCK_BYTES`), so a block move is a page
-/// move and one frame of the direct map holds exactly one block. Both channels are built from it:
-/// a `blk` request moves up to [`block::TRANSFER_BLOCKS`] of these and a file request up to
-/// [`file_system::TRANSFER_PAGES`]. A file read or write larger than [`file_system::MAXIMUM_TRANSFER_BYTES`], or a `Disk`
-/// call spanning more than [`block::MAXIMUM_TRANSFER_BYTES`], is chunked by the caller.
+/// One page, in bytes, and one filesystem block ([`block::BLOCK_BYTES`]), so a block move is a
+/// page move and one page frame holds exactly one block. Both channels are built from it: a block
+/// request moves up to [`block::TRANSFER_BLOCKS`] of these and a file request up to
+/// [`file_system::TRANSFER_PAGES`]. The caller splits a file read or write larger than
+/// [`file_system::MAXIMUM_TRANSFER_BYTES`], or a block transfer larger than
+/// [`block::MAXIMUM_TRANSFER_BYTES`], into several requests.
 pub const PAGE_BYTES: usize = 4096;
 
 /// Where a request packs its opcode: bits 63:56 of the first `CALL` word, the same position
@@ -44,8 +63,8 @@ pub const fn operation(w0: u64) -> u64 {
 pub mod error;
 pub use error::{EPROTO, MAXIMUM_ERRNO};
 
-/// **The block-IPC protocol** (filesystem server to block server): read blocks, write blocks, ask the
-/// size, flush, shaped like the RedoxFS `Disk` trait the filesystem server implements over it. The unit is
+/// **The block protocol** (filesystem server to block server): read blocks, write blocks, ask the
+/// size, flush: the four calls a filesystem engine makes of a disk. The unit is
 /// one filesystem block ([`PAGE_BYTES`] bytes), and [`block::READ`] and [`block::WRITE`] carry up to
 /// [`block::TRANSFER_BLOCKS`] of them. The block server moves a request as one descriptor over the
 /// 512-byte virtio sectors the device transfers.
@@ -83,9 +102,12 @@ pub mod verb;
 ///
 /// One record per entry: a flags byte, a length byte, then that many bytes of name. Length-prefixed
 /// because a name is bytes to this contract and a terminator inside one would truncate it; one
-/// length byte because RedoxFS's own limit on an entry is well under 255. The reply's `r0` is how
+/// length byte because a name is at most 255 bytes. The reply word is how
 /// many bytes the server filled. A record is never split across replies: the server stops before one
 /// that would not fit and the cursor resumes there.
+///
+/// The header order differs from a name-set record's: a directory record is flags then length,
+/// and a [`nameset`] record is length then flags. Each is fixed for its version.
 pub mod directory_entry;
 
 /// **How [`file_system::GET_VOLUME_STATISTICS`] packs the volume's numbers into the shared page.**
@@ -117,15 +139,17 @@ pub mod grant;
 /// **A directory capability attenuated to a set of names**, what `rm *.txt` designates, served by
 /// the name-set caretaker.
 ///
-/// A set does not fit in `START`'s argument words, so it rides in a frame the wiring maps read-only
-/// into the caretaker, and [`nameset::MAXIMUM_NAMES`] and [`nameset::MAXIMUM_NAME_SET_BYTES`] are the
+/// A set does not fit in a caretaker's start words, so it rides in a page mapped read-only into
+/// the caretaker, and [`nameset::MAXIMUM_NAMES`] and [`nameset::MAXIMUM_NAME_SET_BYTES`] are the
 /// capability's ceilings. A record is a length byte, a flags byte ([`nameset::IS_DIRECTORY`]), then the
-/// name; a zero length ends the set, so a name may not be empty. The caretaker answers `READDIR`
+/// name; a zero length ends the set, so a name may not be empty. Note the order: a
+/// [`directory_entry`] record puts flags first, and a name-set record puts the length first.
+/// Each is fixed for its version. The caretaker answers `READDIR`
 /// from the set, so the type is what the directory said when the grant was planned.
 pub mod nameset;
 
 /// **Extended attributes: the limits, the encodings, and the store the filesystem server keeps them in**,
-/// a layer above RedoxFS rather than a change to its format. Every path to the disk goes through
+/// a layer above the filesystem engine rather than a change to its format. Every path to the disk goes through
 /// [`file_system`], so the layer is as authoritative as the filesystem. There is no attribute right:
 /// [`file_system::GETXATTR`] and [`file_system::LISTXATTR`] need [`directory::rights::READ`], [`file_system::SETXATTR`] and
 /// [`file_system::REMOVEXATTR`] need [`directory::rights::WRITE`]. Each attribute carries a `u32` kind the layer stores
@@ -136,8 +160,8 @@ pub mod nameset;
 #[doc(alias = "xattr")]
 pub mod extended_attribute;
 
-/// The filesystem server's readiness sentinel: sent once, after it has opened the RedoxFS image over blk
-/// IPC and before it serves clients. A test waiting for it tells a hang in `open` (the blk path)
+/// The filesystem server's readiness sentinel: sent once, after it has opened its volume over the
+/// block protocol and before it serves clients. A test waiting for it tells a hang in `open` (the block path)
 /// from a hang in the serve path, and catches a booted-but-empty run. It is a word shipping
 /// programs send each other, so it lives here rather than in a test fixture, as every other
 /// protocol keeps its readiness word in its own crate.
@@ -146,8 +170,8 @@ pub const READY: u64 = 0xF5_0BEEF5;
 /// **A caretaker's descent was refused**, sent on the same endpoint [`READY`] would have gone
 /// out on, with the errno in the second word. The caretaker then exits without serving.
 ///
-/// Under the system initializer the waiter is init, the spawn service for the whole prompt, with no
-/// other thread: a caretaker that panicked would park it in `RECEIVE` forever. A grant naming a
+/// The program that started the caretaker may wait on that endpoint with no other thread, and a
+/// caretaker that panicked would leave it waiting forever. A grant naming a
 /// directory that is not there is an ordinary thing to type, so it is answered with a message.
 pub const DESCENT_REFUSED: u64 = 0xF5_0DEAD5;
 

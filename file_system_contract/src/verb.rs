@@ -2,7 +2,7 @@ use super::{directory, file_system};
 
 /// **What the length field of a request word counts**, which is the only thing about a request
 /// a proxy has to understand in order to forward it faithfully.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Operand {
     /// Nothing. The request names a handle and the length field is unused, so a caretaker
     /// forwards a length of **zero** rather than whatever the client happened to send. That is
@@ -26,7 +26,7 @@ pub enum Operand {
 }
 
 /// One row: everything a proxy needs to know about one verb.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Verb {
     /// The opcode. Rows are stored in opcode order and the ordering is asserted at compile time.
     pub operation: u64,
@@ -371,7 +371,7 @@ pub mod file_grant {
     use super::super::grant;
 
     /// What the caretaker does with one verb.
-    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
     pub enum Policy {
         /// **Answered here, from what this process holds.** [`super::file_system::OPEN`] resolves the one
         /// granted name; [`super::file_system::CLOSE`] is a truthful no-op, because the caretaker owns

@@ -7,12 +7,12 @@ Expected to fail: `assert!(consumed <= length)`, and the unwinding assertion of 
 diff --git a/src/extended_attribute.rs b/src/extended_attribute.rs
 --- a/src/extended_attribute.rs
 +++ b/src/extended_attribute.rs
-@@ -403,7 +403,7 @@
-             let value = self
-                 .blob
-                 .get(body + name_len..body + name_len + value_len)?;
--            self.at += record_len(name_len, value_len);
-+            self.at += name_len + value_len;
-             Some((name, kind, value))
+@@ -548,7 +548,7 @@ pub mod store {
+                 self.damage = Some(self.at);
+                 return None;
+             };
+-            self.at += record_len(record.0.len(), record.2.len());
++            self.at += record.0.len() + record.2.len();
+             Some(record)
          }
      }

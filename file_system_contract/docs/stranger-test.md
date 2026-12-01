@@ -18,4 +18,7 @@ What a run is:
    not against the stranger.
 4. Record the date on the line below.
 
+No run is on record yet; the release gate refuses a tag until one is, and the date replaces
+`none` below.
+
 Last run: none

@@ -7,12 +7,12 @@ Expected to fail: the unwinding assertion of the walk's loop, and `assert!(consu
 diff --git a/src/directory_entry.rs b/src/directory_entry.rs
 --- a/src/directory_entry.rs
 +++ b/src/directory_entry.rs
-@@ -47,7 +47,7 @@
-         let head = self.buf.get(self.at..self.at + 2)?;
-         let (flags, len) = (head[0], head[1] as usize);
-         let name = self.buf.get(self.at + 2..self.at + 2 + len)?;
--        self.at += record_len(len);
-+        self.at += len;
-         Some((name, flags & IS_DIRECTORY != 0))
+@@ -90,7 +90,7 @@ impl<'a> Iterator for Entries<'a> {
+             self.damage = Some(self.at);
+             return None;
+         };
+-        self.at += record_len(record.0.len());
++        self.at += record.0.len();
+         Some(record)
      }
  }

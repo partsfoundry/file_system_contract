@@ -65,7 +65,7 @@ fn a_packed_name_comes_back_whole() {
     let name = &bytes[..length];
     let (lo, hi) = grant::pack_name(name).unwrap();
     let mut out = [0u8; grant::MAXIMUM_WORDS_NAME_BYTES];
-    let n = grant::unpack_name(lo, hi, length, &mut out);
+    let n = grant::unpack_name(lo, hi, length, &mut out).unwrap();
     assert!(n == length);
     assert!(&out[..n] == name);
 }

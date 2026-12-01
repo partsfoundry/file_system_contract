@@ -43,9 +43,9 @@ pub const FLUSH: u64 = 4;
 pub const GET_LOGICAL_BLOCK_BYTES: u64 = 5;
 
 /// One filesystem block, in bytes: the transfer unit [`GET_SIZE_BYTES`] and [`FLUSH`] see and the unit
-/// [`request_block_count`] counts in. Equal to `redoxfs::BLOCK_BYTES`; asserted against it in the block
-/// server so a future RedoxFS bump that changed the block size would fail to build rather than
-/// silently corrupt.
+/// [`request_block_count`] counts in. A server whose filesystem engine uses another block size
+/// should check it against this one when it builds, so a change fails the build rather than
+/// corrupting a volume.
 pub const BLOCK_BYTES: usize = PAGE_BYTES;
 
 /// The logical block size a partition table counts in, in bytes, when the block server cannot say:
@@ -55,8 +55,8 @@ pub const BLOCK_BYTES: usize = PAGE_BYTES;
 pub const LOGICAL_BLOCK_BYTES: u64 = 512;
 
 /// **How many blocks the shared region spans, and the most one [`READ`] or [`WRITE`] may carry.**
-/// Equal to `file_system::TRANSFER_PAGES` on purpose, so a full file request fans out to one blk request
-/// per RedoxFS `Disk::read_at`/`write_at` call.
+/// Equal to [`super::file_system::TRANSFER_PAGES`] on purpose, so a full file request fans out to
+/// one block request for each read or write the filesystem engine makes of the disk.
 ///
 /// The device reads and writes the region directly, by direct memory access, so a larger request would overrun it. A caller that
 /// sends [`super::request`]`(operation)`, whose low bits are zero, gets one block ([`request_block_count`]), so
@@ -69,7 +69,7 @@ pub const TRANSFER_BLOCKS: usize = 16;
 /// ([`request_block_count`] answers `None`).
 pub const MAXIMUM_TRANSFER_BYTES: usize = TRANSFER_BLOCKS * BLOCK_BYTES;
 
-/// Pack a blk request's first word: opcode (bits 63:56, [`super::OPERATION_SHIFT`]) and a block count
+/// Pack a block request's first word: opcode (bits 63:56, [`super::OPERATION_SHIFT`]) and a block count
 /// (bits 7:0, stored as `blocks - 1` so the all-zero word a single-block caller sends decodes as
 /// one block). `blocks` must be in `1..=TRANSFER_BLOCKS`.
 pub const fn request(operation: u64, blocks: usize) -> u64 {
@@ -77,7 +77,7 @@ pub const fn request(operation: u64, blocks: usize) -> u64 {
     (operation << super::OPERATION_SHIFT) | (blocks as u64 - 1)
 }
 
-/// The block count of a blk request word: [`request`]'s inverse. A word built by
+/// The block count of a block request word: [`request`]'s inverse. A word built by
 /// [`super::request`]`(operation)`, as a single-block caller sends, decodes as 1.
 ///
 /// `None` when the count field spells more than [`TRANSFER_BLOCKS`]: the eight-bit field can say

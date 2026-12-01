@@ -7,10 +7,10 @@ Expected to fail: `assert!(consumed <= length)`, and the unwinding assertion of 
 diff --git a/src/extended_attribute.rs b/src/extended_attribute.rs
 --- a/src/extended_attribute.rs
 +++ b/src/extended_attribute.rs
-@@ -204,7 +204,7 @@
+@@ -242,7 +242,7 @@ pub mod list {
+                 self.damage = Some(self.at);
                  return None;
-             }
-             let name = self.buf.get(self.at + 1..self.at + 1 + len)?;
+             };
 -            self.at += record_len(len);
 +            self.at += len;
              Some(name)

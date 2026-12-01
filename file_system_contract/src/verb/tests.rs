@@ -50,7 +50,7 @@ fn every_verb_has_a_row_that_says_what_its_words_mean() {
         );
     }
     // The one any-of in the contract, pinned so that folding it into `needs_all` fails here.
-    let open = verb::of(file_system::OPEN).unwrap();
+    let open = *verb::of(file_system::OPEN).unwrap();
     assert_eq!(
         open.needs_any,
         directory::rights::READ | directory::rights::WRITE
@@ -390,4 +390,17 @@ fn a_row_built_at_run_time_is_the_row_the_compiler_built() {
         rebuilt += 1;
     }
     assert!(rebuilt > 0, "no row was spelled through `row`");
+}
+
+/// The table's types compare and hash, so a caller can key a map off a row or a policy.
+#[test]
+fn rows_compare_and_hash() {
+    let open = *verb::of(file_system::OPEN).unwrap();
+    assert_eq!(open, verb::TABLE[0]);
+    assert_ne!(open, verb::TABLE[1]);
+    let operands: std::collections::HashSet<verb::Operand> =
+        verb::TABLE.iter().map(|row| row.operand).collect();
+    assert_eq!(operands.len(), 4);
+    let rows: std::collections::HashSet<verb::Verb> = verb::TABLE.into_iter().collect();
+    assert_eq!(rows.len(), verb::TABLE.len());
 }

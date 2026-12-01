@@ -123,3 +123,35 @@ fn a_page_of_the_smallest_records_walks_to_its_end() {
         PAGE_BYTES / directory_entry::record_len(0)
     );
 }
+
+/// **A walk tells damage from the end, and says where the damage starts**: a header cut short,
+/// a name that runs off the buffer, and a clean end each answer for themselves, and the walk stays
+/// ended once it ends.
+#[test]
+fn a_walk_reports_where_it_stopped_short() {
+    let mut page = [0u8; 32];
+    let used = directory_entry::encode(&mut page, b"one", false).unwrap();
+    let used = used + directory_entry::encode(&mut page[used..], b"two", true).unwrap();
+
+    let mut whole = directory_entry::iter(&page[..used]);
+    assert_eq!(whole.damage_offset(), None);
+    assert_eq!(whole.by_ref().count(), 2);
+    assert_eq!(whole.damage_offset(), None);
+    assert_eq!(whole.next(), None);
+
+    // One byte of a second header.
+    let mut header = directory_entry::iter(&page[..6]);
+    assert_eq!(header.by_ref().count(), 1);
+    assert_eq!(header.damage_offset(), Some(5));
+    // A second name one byte short.
+    let mut name = directory_entry::iter(&page[..used - 1]);
+    assert_eq!(name.by_ref().count(), 1);
+    assert_eq!(name.damage_offset(), Some(5));
+    assert_eq!(name.next(), None);
+    assert_eq!(name.damage_offset(), Some(5));
+    // A clone walks on from where the original stood.
+    let mut walk = directory_entry::iter(&page[..used]);
+    walk.next();
+    assert_eq!(walk.clone().next(), Some((&b"two"[..], true)));
+    assert!(std::format!("{walk:?}").starts_with("Entries"));
+}

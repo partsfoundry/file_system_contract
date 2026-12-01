@@ -18,9 +18,25 @@ pub fn encode(
     Some(RECORD_BYTES)
 }
 
-/// Read a record from the start of `buf` (the `r0` bytes a `file_system::GET_VOLUME_STATISTICS` reply filled), as
-/// `(block_size, total_blocks, free_blocks)`. `None` if the reply is shorter than this version
-/// of the record, which is what a truncated reply looks like and must not be read as zeroes.
+/// Read a record from the start of `buf` (the reply-word count of bytes a
+/// `file_system::GET_VOLUME_STATISTICS` reply filled), as `(block_size, total_blocks,
+/// free_blocks)`. `None` if the reply is shorter than this version of the record, which is what a
+/// truncated reply looks like and must not be read as zeroes.
+///
+/// # Examples
+///
+/// ```
+/// use file_system_contract::volume_statistics;
+///
+/// let mut page = [0u8; volume_statistics::RECORD_BYTES];
+/// let used = volume_statistics::encode(&mut page, 4096, 1 << 20, 3 << 18).unwrap();
+/// let (block_size, total_blocks, free_blocks) = volume_statistics::decode(&page[..used]).unwrap();
+/// assert_eq!(volume_statistics::total_bytes(block_size, total_blocks), 4 << 30);
+/// assert_eq!(volume_statistics::free_bytes(block_size, free_blocks), 3 << 30);
+///
+/// // A reply cut short is not a volume of zero bytes.
+/// assert_eq!(volume_statistics::decode(&page[..used - 1]), None);
+/// ```
 pub fn decode(buf: &[u8]) -> Option<(u64, u64, u64)> {
     if buf.len() < RECORD_BYTES {
         return None;

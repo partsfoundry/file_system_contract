@@ -81,7 +81,7 @@ fn a_type_code_survives_the_store_and_the_reply_word() {
             b"x",
             &mut out
         ),
-        Err(22),
+        Err(store::EditError::Rejected { code: 22 }),
         "a kind that cannot ride home must be refused, not truncated",
     );
 }
@@ -95,7 +95,9 @@ fn each_limit_answers_with_its_own_word_and_nothing_is_clipped() {
     let mut out = scratch();
     assert_eq!(
         store::set(&[], b"", extended_attribute::RAW, b"v", &mut out),
-        Err(extended_attribute::ERANGE)
+        Err(store::EditError::Rejected {
+            code: extended_attribute::ERANGE
+        })
     );
     assert_eq!(
         store::set(
@@ -105,11 +107,15 @@ fn each_limit_answers_with_its_own_word_and_nothing_is_clipped() {
             b"v",
             &mut out
         ),
-        Err(extended_attribute::ERANGE),
+        Err(store::EditError::Rejected {
+            code: extended_attribute::ERANGE
+        }),
     );
     assert_eq!(
         store::set(&[], b"has\0nul", extended_attribute::RAW, b"v", &mut out),
-        Err(extended_attribute::ERANGE),
+        Err(store::EditError::Rejected {
+            code: extended_attribute::ERANGE
+        }),
         "a NUL would come back as a shorter name than went out",
     );
     assert_eq!(
@@ -120,7 +126,9 @@ fn each_limit_answers_with_its_own_word_and_nothing_is_clipped() {
             &vec![0u8; extended_attribute::MAXIMUM_VALUE_BYTES + 1],
             &mut out
         ),
-        Err(extended_attribute::E2BIG),
+        Err(store::EditError::Rejected {
+            code: extended_attribute::E2BIG
+        }),
     );
 
     // Fill a node to its ceiling, then ask for one more.
@@ -146,7 +154,9 @@ fn each_limit_answers_with_its_own_word_and_nothing_is_clipped() {
             b"v",
             &mut out
         ),
-        Err(extended_attribute::ENOSPC),
+        Err(store::EditError::Rejected {
+            code: extended_attribute::ENOSPC
+        }),
     );
     // And the ceiling is on NEW names only: replacing one of the sixteen still works, which is
     // what keeps a full file usable rather than frozen.
@@ -216,7 +226,9 @@ fn removing_takes_one_attribute_and_says_so_when_there_is_none() {
     );
     assert_eq!(
         store::remove(&out[..n], b"drop", &mut scratch()),
-        Err(extended_attribute::ENODATA)
+        Err(store::EditError::Rejected {
+            code: extended_attribute::ENODATA
+        })
     );
     // The last one out leaves an empty blob, which is how the server knows to delete the file.
     let mut b = out[..n].to_vec();
@@ -390,7 +402,9 @@ fn a_record_that_exactly_fits_is_written_and_a_short_buffer_refuses() {
     let mut short = vec![0u8; n - 1];
     assert_eq!(
         store::set(&[], b"n", extended_attribute::RAW, b"v", &mut short),
-        Err(extended_attribute::ENOSPC),
+        Err(store::EditError::Rejected {
+            code: extended_attribute::ENOSPC
+        }),
     );
 }
 
@@ -419,11 +433,15 @@ fn a_record_wider_than_the_contract_is_refused_when_a_blob_is_rewritten() {
     let mut out = vec![0u8; blob.len() + store::record_len(1, 1)];
     assert_eq!(
         store::set(&blob, b"b", extended_attribute::RAW, b"v", &mut out),
-        Err(extended_attribute::ENOSPC),
+        Err(store::EditError::Rejected {
+            code: extended_attribute::ENOSPC
+        }),
     );
     assert_eq!(
         store::remove(&blob, b"b", &mut out),
-        Err(extended_attribute::ENOSPC)
+        Err(store::EditError::Rejected {
+            code: extended_attribute::ENOSPC
+        })
     );
 }
 
@@ -484,4 +502,99 @@ fn a_page_of_the_smallest_records_walks_to_its_end() {
         extended_attribute::store::iter(&blob).count(),
         PAGE_BYTES / smallest
     );
+}
+
+/// **An attribute listing's walk tells a cut record from the end**, and a zero length byte from
+/// both.
+#[test]
+fn a_listing_walk_reports_where_it_stopped_short() {
+    use extended_attribute::list;
+    let mut page = [0u8; 32];
+    let used = list::encode(&mut page, b"ab").unwrap();
+    let used = used + list::encode(&mut page[used..], b"cd").unwrap();
+    let mut whole = list::iter(&page[..used]);
+    assert_eq!(whole.by_ref().count(), 2);
+    assert_eq!(whole.damage_offset(), None);
+    let mut padded = list::iter(&page[..used + 4]);
+    assert_eq!(padded.by_ref().count(), 2);
+    assert_eq!(padded.damage_offset(), None);
+    let mut cut = list::iter(&page[..used - 1]);
+    assert_eq!(cut.by_ref().count(), 1);
+    assert_eq!(cut.damage_offset(), Some(3));
+    assert_eq!(cut.next(), None);
+    assert_eq!(cut.clone().damage_offset(), Some(3));
+}
+
+/// **The review's case: three attributes, the second with a kind past `MAXIMUM_KIND`.** The walk
+/// reads one and reports damage at the second record, and an edit refuses the blob rather than
+/// return one of nine bytes where 27 went in.
+#[test]
+fn an_edit_refuses_a_blob_its_walk_did_not_consume() {
+    use extended_attribute::store::{self, EditError};
+    let mut blob = std::vec![0u8; 64];
+    let mut used = 0;
+    for name in [&b"a"[..], b"b", b"c"] {
+        let mut next = std::vec![0u8; 64];
+        used = store::set(
+            &blob[..used],
+            name,
+            extended_attribute::RAW,
+            b"v",
+            &mut next,
+        )
+        .unwrap();
+        blob = next;
+    }
+    assert_eq!(used, 27);
+    blob[9 + 4] = 0x80; // the second record's kind, now past MAXIMUM_KIND
+    let blob = &blob[..used];
+
+    let mut walk = store::iter(blob);
+    assert_eq!(walk.by_ref().count(), 1);
+    assert_eq!(walk.damage_offset(), Some(9));
+    assert_eq!(walk.next(), None);
+
+    let mut out = [0u8; 64];
+    let damaged = Err(EditError::Damaged { offset: 9 });
+    assert_eq!(
+        store::set(blob, b"d", extended_attribute::RAW, b"v", &mut out),
+        damaged
+    );
+    assert_eq!(store::remove(blob, b"a", &mut out), damaged);
+    // A cut record is damage too, at its own start; a zero name length and the end are not.
+    let mut cut = store::iter(&blob[..26]);
+    cut.by_ref().for_each(drop);
+    assert_eq!(cut.damage_offset(), Some(9));
+    let mut short_header = store::iter(&blob[..12]);
+    short_header.by_ref().for_each(drop);
+    assert_eq!(short_header.damage_offset(), Some(9));
+    let mut padded = std::vec![0u8; 9 + 5];
+    padded[..9].copy_from_slice(&blob[..9]);
+    let mut clean = store::iter(&padded);
+    assert_eq!(clean.by_ref().count(), 1);
+    assert_eq!(clean.damage_offset(), None);
+    assert_eq!(
+        store::remove(&padded, b"a", &mut out),
+        Ok(0),
+        "zero padding is the end of a blob, not damage"
+    );
+}
+
+/// The edit error reads as a sentence, and says which byte.
+#[test]
+fn an_edit_error_says_what_and_where() {
+    use extended_attribute::store::EditError;
+    let damaged = EditError::Damaged { offset: 9 };
+    let rejected = EditError::Rejected { code: 28 };
+    assert_eq!(
+        std::format!("{damaged}"),
+        "the attribute store is damaged at byte 9"
+    );
+    assert_eq!(
+        std::format!("{rejected}"),
+        "the edit was refused with error 28"
+    );
+    let seen: std::collections::HashSet<EditError> = [damaged, rejected, damaged].into();
+    assert_eq!(seen.len(), 2);
+    let _: &dyn core::error::Error = &damaged;
 }
