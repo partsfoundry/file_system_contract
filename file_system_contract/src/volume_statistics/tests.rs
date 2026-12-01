@@ -77,4 +77,9 @@ fn the_volume_statistics_record_round_trips_and_a_short_reply_is_not_zeroes() {
     // Saturating, because these numbers come off a disk: a corrupt pair must stay obviously
     // wrong instead of wrapping into a small plausible answer.
     assert_eq!(volume_statistics::total_bytes(u64::MAX, 2), u64::MAX);
+
+    // The record's own methods give the same answers as the free functions.
+    let statistics = volume_statistics::decode(&exact).unwrap();
+    assert_eq!(statistics.total_bytes(), 16384 * 4096);
+    assert_eq!(statistics.free_bytes(), 9001 * 4096);
 }
