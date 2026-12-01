@@ -46,7 +46,7 @@ pub struct Verb {
     /// install in its own table before handing back.
     mints_handle: bool,
     /// The [`directory`] rights the server demands, **all of them**. Zero where the verb needs none
-    /// ([`file_system::Operation::CLOSE`], [`file_system::Operation::GET_SIZE_BYTES`]) or where the
+    /// ([`file_system::Operation::CLOSE`], [`file_system::Operation::FSTAT`]) or where the
     /// requirement is "any of" rather than "all of" (see [`Verb::needs_any`]).
     needs_all: u64,
     /// The rights where **any one** of them will do: only [`file_system::Operation::OPEN`], which
@@ -91,7 +91,7 @@ impl Verb {
     }
 
     /// The [`directory`] rights the server demands, **all of them**. Zero where the verb needs
-    /// none ([`file_system::Operation::CLOSE`], [`file_system::Operation::GET_SIZE_BYTES`]) or
+    /// none ([`file_system::Operation::CLOSE`], [`file_system::Operation::FSTAT`]) or
     /// where the requirement is "any of" rather than "all of" (see [`Verb::needs_any`]).
     #[must_use]
     pub const fn needs_all(&self) -> u64 {
@@ -212,8 +212,8 @@ const TABLE: [Verb; (LAST.0 - FIRST.0 + 1) as usize] = [
         0,
     ),
     row(
-        file_system::Operation::GET_SIZE_BYTES,
-        "GET_SIZE_BYTES",
+        file_system::Operation::FSTAT,
+        "FSTAT",
         Operand::None,
         false,
         false,
@@ -235,27 +235,27 @@ const TABLE: [Verb; (LAST.0 - FIRST.0 + 1) as usize] = [
         false,
         directory::rights::WRITE,
     ),
-    // OPEN_DIRECTORY and CREATE_DIRECTORY carry the requested rights mask in the second word, which
+    // OPENDIR and MKDIR carry the requested rights mask in the second word, which
     // is what makes them the two verbs that hand back *authority* rather than data.
     row(
-        file_system::Operation::OPEN_DIRECTORY,
-        "OPEN_DIRECTORY",
+        file_system::Operation::OPENDIR,
+        "OPENDIR",
         Operand::Name,
         true,
         true,
         directory::rights::DESCEND,
     ),
     row(
-        file_system::Operation::READ_DIRECTORY,
-        "READ_DIRECTORY",
+        file_system::Operation::READDIR,
+        "READDIR",
         Operand::None,
         true,
         false,
         directory::rights::ENUMERATE,
     ),
     row(
-        file_system::Operation::CREATE_DIRECTORY,
-        "CREATE_DIRECTORY",
+        file_system::Operation::MKDIR,
+        "MKDIR",
         Operand::Name,
         true,
         true,
@@ -272,16 +272,16 @@ const TABLE: [Verb; (LAST.0 - FIRST.0 + 1) as usize] = [
         directory::rights::REMOVE | directory::rights::CREATE,
     ),
     row(
-        file_system::Operation::REMOVE_FILE,
-        "REMOVE_FILE",
+        file_system::Operation::UNLINK,
+        "UNLINK",
         Operand::Name,
         false,
         false,
         directory::rights::REMOVE,
     ),
     row(
-        file_system::Operation::REMOVE_DIRECTORY,
-        "REMOVE_DIRECTORY",
+        file_system::Operation::RMDIR,
+        "RMDIR",
         Operand::Name,
         false,
         false,
@@ -293,8 +293,8 @@ const TABLE: [Verb; (LAST.0 - FIRST.0 + 1) as usize] = [
     // wrong would have been the natural mistake here, which is why the distinction is a variant
     // of `Operand` rather than a comment.
     row(
-        file_system::Operation::GET_EXTENDED_ATTRIBUTE,
-        "GET_EXTENDED_ATTRIBUTE",
+        file_system::Operation::GETXATTR,
+        "GETXATTR",
         Operand::Payload,
         false,
         false,
@@ -302,24 +302,24 @@ const TABLE: [Verb; (LAST.0 - FIRST.0 + 1) as usize] = [
     ),
     // The only attribute verb with a second word: the value's length and type code.
     row(
-        file_system::Operation::SET_EXTENDED_ATTRIBUTE,
-        "SET_EXTENDED_ATTRIBUTE",
+        file_system::Operation::SETXATTR,
+        "SETXATTR",
         Operand::Payload,
         true,
         false,
         directory::rights::WRITE,
     ),
     row(
-        file_system::Operation::LIST_EXTENDED_ATTRIBUTES,
-        "LIST_EXTENDED_ATTRIBUTES",
+        file_system::Operation::LISTXATTR,
+        "LISTXATTR",
         Operand::None,
         false,
         false,
         directory::rights::READ,
     ),
     row(
-        file_system::Operation::REMOVE_EXTENDED_ATTRIBUTE,
-        "REMOVE_EXTENDED_ATTRIBUTE",
+        file_system::Operation::REMOVEXATTR,
+        "REMOVEXATTR",
         Operand::Payload,
         false,
         false,
@@ -336,11 +336,11 @@ const TABLE: [Verb; (LAST.0 - FIRST.0 + 1) as usize] = [
         false,
         0,
     ),
-    // SYNCHRONIZE: any handle qualifies, and it needs `directory::rights::WRITE`, for the reason
-    // `file_system::Operation::SYNCHRONIZE` gives.
+    // SYNC: any handle qualifies, and it needs `directory::rights::WRITE`, for the reason
+    // `file_system::Operation::SYNC` gives.
     row(
-        file_system::Operation::SYNCHRONIZE,
-        "SYNCHRONIZE",
+        file_system::Operation::SYNC,
+        "SYNC",
         Operand::None,
         false,
         false,
@@ -349,7 +349,7 @@ const TABLE: [Verb; (LAST.0 - FIRST.0 + 1) as usize] = [
     // **The mtime verbs**. All three are name-taking,
     // resolved directly under a directory handle rather than against an open file handle,
     // because `touch` never opens what it acts on: `file_system::Operation::CREATE` and
-    // `file_system::Operation::REMOVE_FILE` already take this shape for the same reason.
+    // `file_system::Operation::UNLINK` already take this shape for the same reason.
     row(
         file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS,
         "GET_MODIFICATION_TIME_UNIX_SECONDS",

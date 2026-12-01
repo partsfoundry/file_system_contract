@@ -64,11 +64,11 @@ impl Operation {
     /// Open the name in the shared page ([`request_length_bytes`] bytes) under the directory handle
     /// in [`request_handle`] ([`ROOT`] for the bound directory). Reply `r0` = a handle or an error,
     /// and `r1` = the file's size at the open, or 0 for "not given": a hint for sizing a buffer,
-    /// never an answer to a later size question ([`Operation::GET_SIZE_BYTES`]).
+    /// never an answer to a later size question ([`Operation::FSTAT`]).
     ///
     /// Needs [`super::directory::rights::READ`] or [`super::directory::rights::WRITE`], and the
     /// handle inherits both bits; without either, `ENOENT`. `EISDIR` for a directory. A relative
-    /// path `a/b/f` is walked as [`Operation::OPEN_DIRECTORY`] hops asking for `DESCEND | w1`, `w1`
+    /// path `a/b/f` is walked as [`Operation::OPENDIR`] hops asking for `DESCEND | w1`, `w1`
     /// being the per-step rights: a step that comes up short is [`super::directory::EPERM`], and an
     /// empty step, `.` or `..` is `EINVAL`.
     ///
@@ -98,8 +98,7 @@ impl Operation {
     ///
     /// POSIX call: `fstat(2)`.
     #[doc(alias = "file status")]
-    #[doc(alias = "fstat")]
-    pub const GET_SIZE_BYTES: Self = Self(5);
+    pub const FSTAT: Self = Self(5);
     /// Create the name in the shared page ([`request_length_bytes`] bytes) under the directory
     /// handle in [`request_handle`] and open it: [`Operation::OPEN`]'s shape, second word 0. Reply
     /// `r0` = a handle, or an error.
@@ -135,8 +134,7 @@ impl Operation {
     ///
     /// POSIX call: `opendir(3)`.
     #[doc(alias = "open directory")]
-    #[doc(alias = "opendir")]
-    pub const OPEN_DIRECTORY: Self = Self(8);
+    pub const OPENDIR: Self = Self(8);
     /// **Enumerate a directory handle.** [`request_handle`] is the directory and `w1` a cursor, the
     /// index of the first entry to return. Reply `r0` = bytes written into the shared page as
     /// [`super::directory_entry`] records; 0 means the cursor is past the end.
@@ -148,18 +146,16 @@ impl Operation {
     ///
     /// POSIX call: `readdir(3)`.
     #[doc(alias = "read directory")]
-    #[doc(alias = "readdir")]
-    pub const READ_DIRECTORY: Self = Self(9);
-    /// **Make a child directory and hand back a capability to it**: [`Operation::OPEN_DIRECTORY`]'s
+    pub const READDIR: Self = Self(9);
+    /// **Make a child directory and hand back a capability to it**: [`Operation::OPENDIR`]'s
     /// shape and its attenuation, so making a directory mints no more authority than finding one.
-    /// `w1` takes [`super::directory::rights::PARENT_RIGHTS`] as [`Operation::OPEN_DIRECTORY`]
+    /// `w1` takes [`super::directory::rights::PARENT_RIGHTS`] as [`Operation::OPENDIR`]
     /// does. Needs [`super::directory::rights::CREATE`] and [`super::directory::rights::DESCEND`];
     /// `EEXIST` if the name is there, for [`Operation::CREATE`]'s reason.
     ///
     /// POSIX call: `mkdir(2)`.
     #[doc(alias = "make directory")]
-    #[doc(alias = "mkdir")]
-    pub const CREATE_DIRECTORY: Self = Self(10);
+    pub const MKDIR: Self = Self(10);
     /// **Move a name to another directory, or to another name in the same one.** The source is
     /// [`request_handle`]/[`request_length_bytes`] of the request word; the destination rides in
     /// `w1`, packed by [`rename_destination`]. Both names are in the shared page, source first:
@@ -182,13 +178,13 @@ impl Operation {
     /// A handle already open on the file keeps reading; the node goes when its last name and last
     /// handle are gone. Needs [`super::directory::rights::REMOVE`], else
     /// [`super::directory::EROFS`], checked before the name is resolved so a refusal says nothing
-    /// about the name. A directory is [`super::directory::EISDIR`]: [`Operation::REMOVE_DIRECTORY`]
+    /// about the name. A directory is [`super::directory::EISDIR`]: [`Operation::RMDIR`]
     /// takes only an empty one, so no single call removes a subtree.
     ///
     /// POSIX call: `unlink(2)`.
     #[doc(alias = "unlink")]
-    pub const REMOVE_FILE: Self = Self(12);
-    /// **Remove an empty directory**, `rmdir(2)`: [`Operation::REMOVE_FILE`]'s shape, and it hands
+    pub const UNLINK: Self = Self(12);
+    /// **Remove an empty directory**, `rmdir(2)`: [`Operation::UNLINK`]'s shape, and it hands
     /// nothing back. Reply `r0` = 0, or an error.
     ///
     /// A non-empty directory is [`super::directory::ENOTEMPTY`], refused rather than emptied; `rm
@@ -199,8 +195,7 @@ impl Operation {
     ///
     /// POSIX call: `rmdir(2)`.
     #[doc(alias = "remove directory")]
-    #[doc(alias = "rmdir")]
-    pub const REMOVE_DIRECTORY: Self = Self(13);
+    pub const RMDIR: Self = Self(13);
 
     /// **Read one extended attribute of the node a handle names**, file or directory. The name is
     /// [`request_length_bytes`] bytes at the start of the shared page, and `w1` is 0. Reply `r0` =
@@ -212,8 +207,7 @@ impl Operation {
     ///
     /// POSIX call: `getxattr(2)`.
     #[doc(alias = "get extended attribute")]
-    #[doc(alias = "getxattr")]
-    pub const GET_EXTENDED_ATTRIBUTE: Self = Self(14);
+    pub const GETXATTR: Self = Self(14);
     /// **Set one extended attribute on the node a handle names.** The name is
     /// [`request_length_bytes`] bytes at the start of the shared page and the value follows it;
     /// `w1` packs the value's length and type code ([`super::extended_attribute::specification`]).
@@ -228,29 +222,27 @@ impl Operation {
     ///
     /// POSIX call: `setxattr(2)`.
     #[doc(alias = "set extended attribute")]
-    #[doc(alias = "setxattr")]
-    pub const SET_EXTENDED_ATTRIBUTE: Self = Self(15);
+    pub const SETXATTR: Self = Self(15);
     /// **List the attribute names on the node a handle names**.
     ///
     /// [`request_length_bytes`] and the second word are both 0. Reply `r0` = how many bytes of the
     /// shared page were filled with [`super::extended_attribute::list`] records; 0 means the node
     /// has no attributes.
     ///
-    /// There is **no cursor**, unlike [`Operation::READ_DIRECTORY`], and that is a property rather
+    /// There is **no cursor**, unlike [`Operation::READDIR`], and that is a property rather
     /// than an omission: [`super::extended_attribute::MAXIMUM_ATTRIBUTES`] names of
     /// [`super::extended_attribute::MAXIMUM_NAME_BYTES`] bytes fit one page exactly, so a listing
     /// is always complete in one reply and cannot be observed half-changed.
     ///
     /// Needs [`super::directory::rights::READ`], refused with `EBADF`, for
-    /// [`Operation::GET_EXTENDED_ATTRIBUTE`]'s reason.
+    /// [`Operation::GETXATTR`]'s reason.
     ///
     /// POSIX call: `listxattr(2)`.
     #[doc(alias = "list extended attributes")]
-    #[doc(alias = "listxattr")]
-    pub const LIST_EXTENDED_ATTRIBUTES: Self = Self(16);
+    pub const LISTXATTR: Self = Self(16);
     /// **Remove one extended attribute from the node a handle names**.
     ///
-    /// [`Operation::GET_EXTENDED_ATTRIBUTE`]'s shape: the name is [`request_length_bytes`] bytes at
+    /// [`Operation::GETXATTR`]'s shape: the name is [`request_length_bytes`] bytes at
     /// the start of the shared page, the second word is 0. Reply `r0` = 0, or `ENODATA` if the
     /// attribute was not set. Removing an attribute that is not there is an **error, not a no-op**,
     /// because the caller asked about a specific thing and "it was not there" is the answer.
@@ -259,8 +251,7 @@ impl Operation {
     ///
     /// POSIX call: `removexattr(2)`.
     #[doc(alias = "remove extended attribute")]
-    #[doc(alias = "removexattr")]
-    pub const REMOVE_EXTENDED_ATTRIBUTE: Self = Self(17);
+    pub const REMOVEXATTR: Self = Self(17);
 
     /// **How much room the store behind this capability has**: the volume's statistics, cut to
     /// three numbers. [`request_length_bytes`] and `w1` are 0; [`request_handle`] is any handle
@@ -288,7 +279,7 @@ impl Operation {
     /// server did not mint.
     ///
     /// The filesystem server applies each write before replying, so after a successful
-    /// `SYNCHRONIZE` every acknowledged write is on the medium the device calls durable. Needs
+    /// `SYNC` every acknowledged write is on the medium the device calls durable. Needs
     /// [`super::directory::rights::WRITE`], else [`super::directory::EROFS`]: a flush stalls the
     /// queue for every client, and a holder that may not write has nothing to make durable. The
     /// block server's `EOPNOTSUPP` passes through unchanged.
@@ -302,12 +293,10 @@ impl Operation {
     ///
     /// POSIX call: `fsync(2)`.
     #[doc(alias = "synchronize")]
-    #[doc(alias = "sync")]
-    #[doc(alias = "fsync")]
-    pub const SYNCHRONIZE: Self = Self(19);
+    pub const SYNC: Self = Self(19);
 
     /// **The modification time of `name`, in Unix seconds** (`touch`'s two behaviors
-    /// need two rights). [`Operation::REMOVE_FILE`]'s shape: the name is [`request_length_bytes`]
+    /// need two rights). [`Operation::UNLINK`]'s shape: the name is [`request_length_bytes`]
     /// bytes at the start of the shared page, resolved directly under [`request_handle`], `w1` 0.
     /// Reply `r0` = the mtime, or an error.
     ///
@@ -353,9 +342,9 @@ impl Operation {
     /// stays open and unchanged.
     ///
     /// The new handle's rights are [`super::directory::Rights::attenuate`] of the held handle's,
-    /// the same function [`Operation::OPEN_DIRECTORY`] and [`Operation::CREATE_DIRECTORY`] narrow
+    /// the same function [`Operation::OPENDIR`] and [`Operation::MKDIR`] narrow
     /// through, so it carries no right the held handle lacks. A short intersection is
-    /// [`super::directory::EPERM`], as for [`Operation::OPEN_DIRECTORY`]: no silent degradation. A
+    /// [`super::directory::EPERM`], as for [`Operation::OPENDIR`]: no silent degradation. A
     /// file handle is [`super::directory::ENOTDIR`]. It needs no right, because narrowing cannot
     /// widen, and that is what lets the holder of [`ROOT`] attenuate the directory it is bound to
     /// when no name leads down to it.
@@ -382,7 +371,7 @@ impl Operation {
     pub const UNBIND: Self = Self(65);
 
     /// **Make a badge sync-only**. `w1` is the badge; the handle field is 0. A request carrying it
-    /// may then be [`Operation::SYNCHRONIZE`] and nothing else, answered as any writer's; every
+    /// may then be [`Operation::SYNC`] and nothing else, answered as any writer's; every
     /// other verb is `EPERM` before a handle is read. [`Operation::BIND`]'s caller rule and
     /// [`Operation::UNBIND`]'s revocation apply. The one holder is the program that restarts the
     /// machine, which syncs first. Outside the verb table's range, for [`Operation::BIND`]'s
@@ -480,7 +469,7 @@ const RESERVED_DESTINATION_BITS: u64 = !(HANDLE_BITS | LENGTH_BITS);
 /// Pack a file request's first word: opcode (bits 63:56), handle (bits 55:40), length (bits
 /// 39:0). [`Operation::OPEN`] and [`Operation::CREATE`] pass handle 0 and length = the name
 /// length; [`Operation::READ`] and [`Operation::WRITE`] pass the handle and the byte count;
-/// [`Operation::CLOSE`], [`Operation::GET_SIZE_BYTES`] and [`Operation::TRUNCATE`] pass the handle
+/// [`Operation::CLOSE`], [`Operation::FSTAT`] and [`Operation::TRUNCATE`] pass the handle
 /// and length 0 ([`Operation::TRUNCATE`]'s new size rides in the second word).
 ///
 /// # Errors

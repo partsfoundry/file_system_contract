@@ -13,7 +13,7 @@ fn file_request_packs_and_unpacks() {
         ),
         (file_system::Operation::WRITE, 1, 4096),
         (file_system::Operation::CLOSE, 65535, 0),
-        (file_system::Operation::GET_SIZE_BYTES, 3, 0),
+        (file_system::Operation::FSTAT, 3, 0),
         (file_system::Operation::CREATE, 0, 11),
         (file_system::Operation::TRUNCATE, 42, 0),
     ] {

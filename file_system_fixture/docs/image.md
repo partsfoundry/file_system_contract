@@ -45,7 +45,7 @@ runs sharing one image do not collide:
 - `tree::NAVIGATION_KEPT` stays so that the absence of `NAVIGATION_GONE` is a fact about `unlink`
   and not about a shell that created nothing.
 - `tree::NAVIGATION_DIRECTORY` stays because removing a directory with a name in it takes two
-  deliberate steps (`REMOVE_FILE` refuses a directory, `REMOVE_DIRECTORY` refuses a non-empty
+  deliberate steps (`UNLINK` refuses a directory, `RMDIR` refuses a non-empty
   one), and the shell takes neither.
 - `tree::NAVIGATION_TOUCH` stays so the host check can confirm the second `touch` left the first
   write's bytes alone.

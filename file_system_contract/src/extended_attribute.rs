@@ -8,7 +8,7 @@ pub const MAXIMUM_NAME_BYTES: usize = 255;
 
 /// The longest attribute **value**, in bytes.
 ///
-/// Three kibibytes, set by the transport: [`file_system::Operation::SET_EXTENDED_ATTRIBUTE`]
+/// Three kibibytes, set by the transport: [`file_system::Operation::SETXATTR`]
 /// carries a name and a value in one [`super::PAGE_BYTES`], so `MAXIMUM_NAME_BYTES +
 /// MAXIMUM_VALUE_BYTES` must fit 4096 with room to spare. Apple's `AFP_AfpInfo` is 60 bytes and a
 /// `FinderInfo` blob 32, while Samba's `streams_xattr` can ask for far more.
@@ -19,7 +19,7 @@ pub const MAXIMUM_VALUE_BYTES: usize = 3072;
 
 /// The most attributes one file or directory may carry.
 ///
-/// Sixteen, and it is the number that makes [`file_system::Operation::LIST_EXTENDED_ATTRIBUTES`]
+/// Sixteen, and it is the number that makes [`file_system::Operation::LISTXATTR`]
 /// complete in one reply: sixteen names of [`MAXIMUM_NAME_BYTES`] bytes plus their length prefixes
 /// is 4096 bytes, exactly one [`super::PAGE_BYTES`]. A cursor would otherwise be needed, and a
 /// cursored listing can be observed half-changed, which is a worse property than a ceiling. Samba
@@ -76,7 +76,7 @@ pub const ENOTSUP: i32 = 95;
 /// **The reserved name the attribute store lives under**, in the image root.
 ///
 /// Every name-taking verb refuses it with `EINVAL`, as for `..`, and
-/// [`file_system::Operation::READ_DIRECTORY`] skips it, in every directory, so no client reaches
+/// [`file_system::Operation::READDIR`] skips it, in every directory, so no client reaches
 /// attributes as ordinary bytes. Recovery does see it: a host tool that extracts an image and
 /// upstream's FUSE (filesystem in userspace) mount carry it out with the files, a decision and not
 /// a leak.
@@ -85,7 +85,7 @@ pub const ENOTSUP: i32 = 95;
 /// at any rights.
 pub const STORE_DIRECTORY: &str = ".extended-attributes";
 
-/// Pack [`file_system::Operation::SET_EXTENDED_ATTRIBUTE`]'s second word: the value's type code in
+/// Pack [`file_system::Operation::SETXATTR`]'s second word: the value's type code in
 /// the high 32 bits, its length in the low 32. The name's length rides in the request word's own
 /// length field, as every other verb's payload length does, so the two lengths never share a field.
 ///
@@ -97,16 +97,16 @@ pub const fn specification(kind: u32, value_len: u64) -> u64 {
     assert!(value_len <= u32::MAX as u64);
     ((kind as u64) << 32) | value_len
 }
-/// The type code from a [`file_system::Operation::SET_EXTENDED_ATTRIBUTE`] second word.
+/// The type code from a [`file_system::Operation::SETXATTR`] second word.
 pub const fn specification_kind(second_word: u64) -> u32 {
     (second_word >> 32) as u32
 }
-/// The value length from a [`file_system::Operation::SET_EXTENDED_ATTRIBUTE`] second word.
+/// The value length from a [`file_system::Operation::SETXATTR`] second word.
 pub const fn specification_value_len(second_word: u64) -> usize {
     (second_word & 0xffff_ffff) as usize
 }
 
-/// Pack [`file_system::Operation::GET_EXTENDED_ATTRIBUTE`]'s reply: the kind in the high bits, the
+/// Pack [`file_system::Operation::GETXATTR`]'s reply: the kind in the high bits, the
 /// value's length in the low 32.
 ///
 /// **It is an [`i64`] and it must stay non-negative**, because this whole protocol's error
@@ -122,12 +122,12 @@ pub const fn reply(kind: u32, value_len: usize) -> i64 {
     assert!(kind <= MAXIMUM_KIND && value_len <= u32::MAX as usize);
     ((kind as i64) << 32) | value_len as i64
 }
-/// The kind of a [`file_system::Operation::GET_EXTENDED_ATTRIBUTE`] reply. Only meaningful when the
+/// The kind of a [`file_system::Operation::GETXATTR`] reply. Only meaningful when the
 /// reply is non-negative.
 pub const fn reply_kind(reply_word: i64) -> u32 {
     ((reply_word >> 32) as u32) & MAXIMUM_KIND
 }
-/// The value's length, in bytes, of a [`file_system::Operation::GET_EXTENDED_ATTRIBUTE`] reply.
+/// The value's length, in bytes, of a [`file_system::Operation::GETXATTR`] reply.
 pub const fn reply_value_len(reply_word: i64) -> usize {
     (reply_word as u64 & 0xffff_ffff) as usize
 }
@@ -155,9 +155,9 @@ pub const fn is_valid_name(name: &[u8]) -> bool {
     true
 }
 
-/// **How [`file_system::Operation::LIST_EXTENDED_ATTRIBUTES`] packs names into the shared page**:
+/// **How [`file_system::Operation::LISTXATTR`] packs names into the shared page**:
 /// one length byte, then that many bytes of name, repeated. No flags byte and no type code, because
-/// a listing answers "what is attached" and [`file_system::Operation::GET_EXTENDED_ATTRIBUTE`]
+/// a listing answers "what is attached" and [`file_system::Operation::GETXATTR`]
 /// answers "what is it"; carrying the kind here would double the record header to save a round trip
 /// nobody has asked for.
 ///
@@ -171,7 +171,7 @@ pub mod list {
 
     /// The most bytes a complete listing can occupy: every attribute a node may hold, at the
     /// longest name each. Equal to [`super::super::PAGE_BYTES`], which is what lets
-    /// [`crate::file_system::Operation::LIST_EXTENDED_ATTRIBUTES`] answer without a cursor.
+    /// [`crate::file_system::Operation::LISTXATTR`] answer without a cursor.
     pub const MAXIMUM_BYTES: usize =
         super::MAXIMUM_ATTRIBUTES * record_len(super::MAXIMUM_NAME_BYTES);
 
@@ -188,7 +188,7 @@ pub mod list {
     }
 
     /// Walk the records in `buf` (exactly the reply-word count of bytes a
-    /// [`crate::file_system::Operation::LIST_EXTENDED_ATTRIBUTES`] reply filled). Stops at a zero
+    /// [`crate::file_system::Operation::LISTXATTR`] reply filled). Stops at a zero
     /// length byte and at the first record that runs off the end, which is what a truncated reply
     /// looks like and must not be read as a name. [`Names::damage_offset`] then tells the second
     /// stop from the first.
@@ -359,7 +359,7 @@ pub mod store {
 
     /// **Set `name` to `value`, producing the new blob in `out` and returning its length.** An
     /// existing attribute is replaced in place, so
-    /// [`crate::file_system::Operation::LIST_EXTENDED_ATTRIBUTES`]'s order does not shuffle; a new
+    /// [`crate::file_system::Operation::LISTXATTR`]'s order does not shuffle; a new
     /// one is appended.
     ///
     /// `out` must hold `blob.len() + record_len(name.len(), value.len())`, which is enough for any
@@ -611,18 +611,16 @@ pub mod store {
 
 use super::{directory, file_system};
 
-/// A [`file_system::Operation::SET_EXTENDED_ATTRIBUTE`] carries a name and a value in one page, so
+/// A [`file_system::Operation::SETXATTR`] carries a name and a value in one page, so
 /// the two limits together must leave the transport room. Checked at compile time because both
 /// sides are constants: a change that broke it should fail the build rather than wait for a request
 /// that happens to be wide.
 const _: () = assert!(MAXIMUM_NAME_BYTES + MAXIMUM_VALUE_BYTES <= super::PAGE_BYTES);
 /// And a complete listing must fit one page, which is what lets
-/// [`file_system::Operation::LIST_EXTENDED_ATTRIBUTES`] have no cursor.
+/// [`file_system::Operation::LISTXATTR`] have no cursor.
 const _: () = assert!(list::MAXIMUM_BYTES <= super::PAGE_BYTES);
 /// The four verbs must not collide with the thirteen that were already on the wire.
-const _: () = assert!(
-    file_system::Operation::GET_EXTENDED_ATTRIBUTE.0 > file_system::Operation::REMOVE_DIRECTORY.0
-);
+const _: () = assert!(file_system::Operation::GETXATTR.0 > file_system::Operation::RMDIR.0);
 /// The rights these verbs consult are the ones [`file_system::Operation::READ`] and
 /// [`file_system::Operation::WRITE`] consult; nothing here invents a rung, so a mask this module
 /// needs is a mask the ladder already defines.

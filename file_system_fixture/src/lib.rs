@@ -216,7 +216,7 @@ pub mod tree {
     pub const MADE: &str = "made-by-atk";
     /// What the attacker writes into [`MADE`] and reads back.
     pub const MADE_BODY: &[u8] = b"CRK47: written through a directory capability\n";
-    /// The directory the writable attacker makes in [`SUB`] with `CREATE_DIRECTORY`.
+    /// The directory the writable attacker makes in [`SUB`] with `MKDIR`.
     pub const MADE_DIRECTORY: &str = "dir-by-atk";
     /// What the attacker renames [`MADE`] to when its capability carries
     /// [`file_system_contract::directory::rights::REMOVE`]. The host check looks for both names.
@@ -232,9 +232,9 @@ pub mod tree {
     /// The directory the navigating shell makes with `mkdir` and leaves behind, run-indexed.
     pub const NAVIGATION_DIRECTORY: &str = "nav-dir";
     /// The directory the navigating shell makes, fills with [`NAVIGATION_INSIDE`] and removes with
-    /// `REMOVE_DIRECTORY` once empty, run-indexed. The host check finds it gone.
+    /// `RMDIR` once empty, run-indexed. The host check finds it gone.
     pub const NAVIGATION_EMPTY: &str = "nav-empty";
-    /// The one name in [`NAVIGATION_EMPTY`], which makes the first `REMOVE_DIRECTORY` a refusal.
+    /// The one name in [`NAVIGATION_EMPTY`], which makes the first `RMDIR` a refusal.
     pub const NAVIGATION_INSIDE: &str = "in";
     /// The file the navigating shell touches twice, once absent and once holding
     /// [`NAVIGATION_TOUCH_BODY`], run-indexed and left behind for the host check.
@@ -247,7 +247,7 @@ pub mod tree {
     pub const NAVIGATION_TOUCH_AT_RFC3339: &str = "2030-01-01T00:00:00Z";
     /// [`NAVIGATION_TOUCH_AT_RFC3339`] in Unix seconds, the value the wire and a read-back use.
     pub const NAVIGATION_TOUCH_AT_UNIX_SECONDS: u64 = 1_893_456_000;
-    /// The directory the navigating witness makes with `CREATE_DIRECTORY` and attenuates to `WRITE`
+    /// The directory the navigating witness makes with `MKDIR` and attenuates to `WRITE`
     /// without `SET_MODIFICATION_TIME_AT`, run-indexed.
     pub const NAVIGATION_TOUCH_NO_SETTIME: &str = "nav-notime";
 
@@ -726,13 +726,13 @@ pub mod navigation {
     pub const HOLDER_KEPT_READING: u64 = 1 << 14;
     /// After that `rm`, the removed name no longer opens.
     pub const NAME_GONE_AFTER_UNLINK: u64 = 1 << 15;
-    /// `REMOVE_FILE` of a directory was refused.
+    /// `UNLINK` of a directory was refused.
     pub const UNLINK_REFUSED_A_DIRECTORY: u64 = 1 << 16;
     /// Something that should have worked did not, so the refusals prove nothing. A control bit.
     pub const NAVIGATION_FAILED: u64 = 1 << 17;
-    /// `REMOVE_DIRECTORY` of a directory with a name in it was refused with `ENOTEMPTY`.
+    /// `RMDIR` of a directory with a name in it was refused with `ENOTEMPTY`.
     pub const RMDIR_REFUSED_NON_EMPTY: u64 = 1 << 18;
-    /// `REMOVE_DIRECTORY` removed that directory once it was empty.
+    /// `RMDIR` removed that directory once it was empty.
     pub const RMDIR_REMOVED_EMPTY: u64 = 1 << 19;
     /// It opened [`crate::tree::ABSOLUTE_INNER`], which only [`crate::tree::SUB`] holds.
     pub const ABSOLUTE_REACHED_INNER: u64 = 1 << 20;

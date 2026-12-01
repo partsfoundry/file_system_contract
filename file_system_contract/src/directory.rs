@@ -2,7 +2,7 @@
 /// `ENUMERATE`, `READ`, `WRITE`, `CREATE`, `REMOVE`, `DESCEND` and `SET_MODIFICATION_TIME_AT`, then
 /// `ALL`, `PARENT_RIGHTS` and `REMOVE_TREE`. Paths read `directory::rights::READ`.
 pub mod rights {
-    /// List the names in it ([`crate::file_system::Operation::READ_DIRECTORY`]). Separable because
+    /// List the names in it ([`crate::file_system::Operation::READDIR`]). Separable because
     /// enumeration is the right globbing and tab completion consume, and "you may open the file I
     /// named" should not imply "you may find out what else is in there".
     pub const ENUMERATE: u64 = 1 << 0;
@@ -17,11 +17,11 @@ pub mod rights {
     /// Take a name out of it. This is the right the log-writing case exists to withhold: [`WRITE`]
     /// and [`CREATE`] without [`REMOVE`] is "add to this, destroy nothing", which is the
     /// motivating sentence. Three verbs consult it: [`crate::file_system::Operation::RENAME`],
-    /// whose source name goes away, [`crate::file_system::Operation::REMOVE_FILE`], which is
-    /// `rm`'s, and [`crate::file_system::Operation::REMOVE_DIRECTORY`], which takes an empty
+    /// whose source name goes away, [`crate::file_system::Operation::UNLINK`], which is
+    /// `rm`'s, and [`crate::file_system::Operation::RMDIR`], which takes an empty
     /// directory's name out of its parent.
     pub const REMOVE: u64 = 1 << 4;
-    /// Walk into a child directory ([`crate::file_system::Operation::OPEN_DIRECTORY`]).
+    /// Walk into a child directory ([`crate::file_system::Operation::OPENDIR`]).
     ///
     /// **Separate from [`READ`] on purpose**, and this is the rung the first design did not name.
     /// If descending came with reading, then granting a directory would silently grant its whole
@@ -44,8 +44,8 @@ pub mod rights {
         ENUMERATE | READ | WRITE | CREATE | REMOVE | DESCEND | SET_MODIFICATION_TIME_AT;
 
     /// **"The parent's rights, whatever they are"**, spelled as `1 << 63` in the rights word of
-    /// [`crate::file_system::Operation::OPEN_DIRECTORY`] and
-    /// [`crate::file_system::Operation::CREATE_DIRECTORY`].
+    /// [`crate::file_system::Operation::OPENDIR`] and
+    /// [`crate::file_system::Operation::MKDIR`].
     ///
     /// A client cannot read its own capability, so a directory it holds for later use has no
     /// minimum to ask for, and asking for [`ALL`] is `EPERM` under every narrowed grant. This value
@@ -90,13 +90,13 @@ pub const EROFS: i32 = 30;
 #[doc(alias = "operation not permitted")]
 pub const EPERM: i32 = 1;
 /// `EISDIR`: [`crate::file_system::Operation::OPEN`] of a name that is a directory.
-/// [`crate::file_system::Operation::OPEN_DIRECTORY`] is the verb, and answering with a useless file
+/// [`crate::file_system::Operation::OPENDIR`] is the verb, and answering with a useless file
 /// handle instead is how a caller ends up reading a directory's raw bytes and believing them.
 ///
 /// The POSIX error number, spelled as `errno.h` spells it.
 #[doc(alias = "is a directory")]
 pub const EISDIR: i32 = 21;
-/// `ENOTDIR`: [`crate::file_system::Operation::OPEN_DIRECTORY`] of a name that is a file, or a
+/// `ENOTDIR`: [`crate::file_system::Operation::OPENDIR`] of a name that is a file, or a
 /// directory verb aimed at a file handle. Same number and same argument as
 /// [`super::start_conventions::grant::ENOTDIR`].
 ///
@@ -111,8 +111,8 @@ pub const ENOTDIR: i32 = 20;
 #[doc(alias = "invalid argument")]
 pub const EINVAL: i32 = 22;
 /// `ENOTEMPTY`: [`crate::file_system::Operation::RENAME`] over a destination directory that still
-/// has entries in it, and [`crate::file_system::Operation::REMOVE_DIRECTORY`] of one. On
-/// `REMOVE_DIRECTORY` it is the safety property rather than an inconvenience: a verb that emptied
+/// has entries in it, and [`crate::file_system::Operation::RMDIR`] of one. On
+/// `RMDIR` it is the safety property rather than an inconvenience: a verb that emptied
 /// what it found would put a whole subtree behind one call.
 ///
 /// The POSIX error number, spelled as `errno.h` spells it.

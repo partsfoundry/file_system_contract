@@ -64,16 +64,7 @@ fn every_verb_has_a_row_that_says_what_its_words_mean() {
         .filter(|v| v.mints_handle)
         .map(|v| v.name)
         .collect();
-    assert_eq!(
-        mints,
-        [
-            "OPEN",
-            "CREATE",
-            "OPEN_DIRECTORY",
-            "CREATE_DIRECTORY",
-            "NARROW"
-        ]
-    );
+    assert_eq!(mints, ["OPEN", "CREATE", "OPENDIR", "MKDIR", "NARROW"]);
 }
 
 /// **No caretaker can forward a binding**. `BIND` and `UNBIND` are
@@ -172,11 +163,11 @@ fn the_filter_sees_exactly_the_verbs_that_name_a_directory_entry() {
         [
             "OPEN",
             "CREATE",
-            "OPEN_DIRECTORY",
-            "CREATE_DIRECTORY",
+            "OPENDIR",
+            "MKDIR",
             "RENAME",
-            "REMOVE_FILE",
-            "REMOVE_DIRECTORY",
+            "UNLINK",
+            "RMDIR",
             "GET_MODIFICATION_TIME_UNIX_SECONDS",
             "SET_MODIFICATION_TIME",
             "SET_MODIFICATION_TIME_AT_UNIX_SECONDS",
@@ -188,10 +179,10 @@ fn the_filter_sees_exactly_the_verbs_that_name_a_directory_entry() {
     // distinction `Operand::Payload` exists to make. Filtering it would refuse a program its own
     // file's attributes on the grounds that the attribute is not in the directory.
     for operation in [
-        file_system::Operation::GET_EXTENDED_ATTRIBUTE,
-        file_system::Operation::SET_EXTENDED_ATTRIBUTE,
-        file_system::Operation::LIST_EXTENDED_ATTRIBUTES,
-        file_system::Operation::REMOVE_EXTENDED_ATTRIBUTE,
+        file_system::Operation::GETXATTR,
+        file_system::Operation::SETXATTR,
+        file_system::Operation::LISTXATTR,
+        file_system::Operation::REMOVEXATTR,
     ] {
         assert!(
             !verb::of(operation).unwrap().takes_name(),
@@ -201,7 +192,7 @@ fn the_filter_sees_exactly_the_verbs_that_name_a_directory_entry() {
 }
 
 /// **Every mutating verb is refused by a read-only per-file grant**, which is what makes the
-/// attribute forwarding safe: `SET_EXTENDED_ATTRIBUTE` and `REMOVE_EXTENDED_ATTRIBUTE` mutate, so a
+/// attribute forwarding safe: `SETXATTR` and `REMOVEXATTR` mutate, so a
 /// read grant must not pass them on, and a file caretaker decides that from `mutates()` rather than
 /// from a list of verbs somebody maintains.
 #[test]
@@ -217,13 +208,13 @@ fn a_read_only_file_grant_refuses_every_verb_that_mutates() {
             "WRITE",
             "CREATE",
             "TRUNCATE",
-            "CREATE_DIRECTORY",
+            "MKDIR",
             "RENAME",
-            "REMOVE_FILE",
-            "REMOVE_DIRECTORY",
-            "SET_EXTENDED_ATTRIBUTE",
-            "REMOVE_EXTENDED_ATTRIBUTE",
-            "SYNCHRONIZE",
+            "UNLINK",
+            "RMDIR",
+            "SETXATTR",
+            "REMOVEXATTR",
+            "SYNC",
             "SET_MODIFICATION_TIME",
             "SET_MODIFICATION_TIME_AT_UNIX_SECONDS",
         ]
@@ -252,10 +243,10 @@ fn a_read_only_file_grant_refuses_every_verb_that_mutates() {
 fn a_per_file_grant_carries_its_files_attributes() {
     use file_grant::Policy;
     for operation in [
-        file_system::Operation::GET_EXTENDED_ATTRIBUTE,
-        file_system::Operation::SET_EXTENDED_ATTRIBUTE,
-        file_system::Operation::LIST_EXTENDED_ATTRIBUTES,
-        file_system::Operation::REMOVE_EXTENDED_ATTRIBUTE,
+        file_system::Operation::GETXATTR,
+        file_system::Operation::SETXATTR,
+        file_system::Operation::LISTXATTR,
+        file_system::Operation::REMOVEXATTR,
     ] {
         assert_eq!(
             file_grant::of(operation),
@@ -268,12 +259,12 @@ fn a_per_file_grant_carries_its_files_attributes() {
     // The read half must be reachable through a read-only grant, which is the case that
     // motivated the milestone: `wc report.txt` should be able to ask what is attached to it.
     assert!(
-        !verb::of(file_system::Operation::GET_EXTENDED_ATTRIBUTE)
+        !verb::of(file_system::Operation::GETXATTR)
             .unwrap()
             .mutates()
     );
     assert!(
-        !verb::of(file_system::Operation::LIST_EXTENDED_ATTRIBUTES)
+        !verb::of(file_system::Operation::LISTXATTR)
             .unwrap()
             .mutates()
     );
@@ -299,12 +290,12 @@ fn a_file_grants_refusals_keep_their_separate_meanings() {
     // give meaning to. The two must stay distinguishable, because `EBADF` is also what a
     // forged handle gets, and a client cannot act on a word that means both.
     for operation in [
-        file_system::Operation::OPEN_DIRECTORY,
-        file_system::Operation::READ_DIRECTORY,
-        file_system::Operation::CREATE_DIRECTORY,
+        file_system::Operation::OPENDIR,
+        file_system::Operation::READDIR,
+        file_system::Operation::MKDIR,
         file_system::Operation::RENAME,
-        file_system::Operation::REMOVE_FILE,
-        file_system::Operation::REMOVE_DIRECTORY,
+        file_system::Operation::UNLINK,
+        file_system::Operation::RMDIR,
         file_system::Operation::NARROW,
     ] {
         assert_eq!(
@@ -347,12 +338,12 @@ fn the_verb_predicates_partition_the_table_as_documented() {
     // Operand::None: the length field means nothing.
     let no_len = [
         "CLOSE",
-        "GET_SIZE_BYTES",
+        "FSTAT",
         "TRUNCATE",
-        "READ_DIRECTORY",
-        "LIST_EXTENDED_ATTRIBUTES",
+        "READDIR",
+        "LISTXATTR",
         "GET_VOLUME_STATISTICS",
-        "SYNCHRONIZE",
+        "SYNC",
         "NARROW",
     ];
     // needs_all intersects WRITE | CREATE | REMOVE. SET_MODIFICATION_TIME_AT_UNIX_SECONDS's
@@ -362,13 +353,13 @@ fn the_verb_predicates_partition_the_table_as_documented() {
         "WRITE",
         "CREATE",
         "TRUNCATE",
-        "CREATE_DIRECTORY",
+        "MKDIR",
         "RENAME",
-        "REMOVE_FILE",
-        "REMOVE_DIRECTORY",
-        "SET_EXTENDED_ATTRIBUTE",
-        "REMOVE_EXTENDED_ATTRIBUTE",
-        "SYNCHRONIZE",
+        "UNLINK",
+        "RMDIR",
+        "SETXATTR",
+        "REMOVEXATTR",
+        "SYNC",
         "SET_MODIFICATION_TIME",
         "SET_MODIFICATION_TIME_AT_UNIX_SECONDS",
     ];

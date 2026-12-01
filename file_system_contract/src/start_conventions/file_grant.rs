@@ -31,37 +31,37 @@ const POLICY: [Policy; (verb::LAST.0 - verb::FIRST.0 + 1) as usize] = [
     Policy::Forward,                 // READ
     Policy::Forward,                 // WRITE, EROFS without the direction
     Policy::Local,                   // CLOSE
-    Policy::Forward,                 // GET_SIZE_BYTES
+    Policy::Forward,                 // FSTAT
     Policy::Refused(grant::ENOTDIR), // CREATE: a file capability is not a directory.
     Policy::Forward,                 // TRUNCATE, EROFS without the direction
     // **All six say what `CREATE` says**: a file capability is not a directory, so "list it",
     // "make a name in it" or "take a name out of it" do not mean anything here. `EBADF` would
     // be about the caller's handle; `ENOTDIR` is about the request.
-    Policy::Refused(grant::ENOTDIR), // OPEN_DIRECTORY
-    Policy::Refused(grant::ENOTDIR), // READ_DIRECTORY
-    Policy::Refused(grant::ENOTDIR), // CREATE_DIRECTORY
+    Policy::Refused(grant::ENOTDIR), // OPENDIR
+    Policy::Refused(grant::ENOTDIR), // READDIR
+    Policy::Refused(grant::ENOTDIR), // MKDIR
     Policy::Refused(grant::ENOTDIR), // RENAME
-    Policy::Refused(grant::ENOTDIR), // REMOVE_FILE
-    Policy::Refused(grant::ENOTDIR), // REMOVE_DIRECTORY
+    Policy::Refused(grant::ENOTDIR), // UNLINK
+    Policy::Refused(grant::ENOTDIR), // RMDIR
     // Forwarded: an attribute is part of what a file *is* (see `xattr`'s header), so a
     // capability that may read the file may read what is attached to it. The two that mutate
     // are refused with `EROFS` through a read-only grant by `Policy::Forward`'s own rule.
-    Policy::Forward, // GET_EXTENDED_ATTRIBUTE
-    Policy::Forward, // SET_EXTENDED_ATTRIBUTE, EROFS without the direction
-    Policy::Forward, // LIST_EXTENDED_ATTRIBUTES
-    Policy::Forward, // REMOVE_EXTENDED_ATTRIBUTE, EROFS without the direction
+    Policy::Forward, // GETXATTR
+    Policy::Forward, // SETXATTR, EROFS without the direction
+    Policy::Forward, // LISTXATTR
+    Policy::Forward, // REMOVEXATTR, EROFS without the direction
     // GET_VOLUME_STATISTICS is forwarded rather than refused, and it is the one directory-shaped
     // question that means something through a file capability: a program granted one file to write
     // still has to know whether its next write fits. The server takes any handle it minted,
     // so the caretaker's substituted file handle answers it.
     Policy::Forward, // GET_VOLUME_STATISTICS
-    // SYNCHRONIZE is forwarded for GET_VOLUME_STATISTICS's reason (any handle qualifies, the
+    // SYNC is forwarded for GET_VOLUME_STATISTICS's reason (any handle qualifies, the
     // question is about the device) and refused with EROFS through a read-only grant by
-    // `Policy::Forward`'s own rule, matching SYNCHRONIZE's own doc ("Rights:
+    // `Policy::Forward`'s own rule, matching SYNC's own doc ("Rights:
     // directory::rights::WRITE").
-    Policy::Forward, // SYNCHRONIZE
+    Policy::Forward, // SYNC
     // The mtime verbs are all name-taking, resolved under a
-    // *directory* handle, exactly like CREATE/OPEN_DIRECTORY/REMOVE_FILE/RENAME above: a file
+    // *directory* handle, exactly like CREATE/OPENDIR/UNLINK/RENAME above: a file
     // capability has no directory to resolve a name under.
     // (`directory::rights::SET_MODIFICATION_TIME_AT` never applies to a file handle anyway: a file
     // entry is attenuated to `READ | WRITE` when it is opened.)

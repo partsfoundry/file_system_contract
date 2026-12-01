@@ -94,7 +94,7 @@ pub mod directory;
 /// - It does not make the caretakers interchangeable: what each attenuates to stays hand-written.
 pub mod verb;
 
-/// **How [`file_system::Operation::READ_DIRECTORY`] packs a directory listing into the shared
+/// **How [`file_system::Operation::READDIR`] packs a directory listing into the shared
 /// page.**
 ///
 /// One record per entry: a flags byte, a length byte, then that many bytes of name. Length-prefixed
@@ -130,15 +130,15 @@ pub mod volume_statistics;
 /// **Extended attributes: the limits, the encodings, and the store the filesystem server keeps them
 /// in**, a layer above the filesystem engine rather than a change to its format. Every path to the
 /// disk goes through [`file_system`], so the layer is as authoritative as the filesystem. There is
-/// no attribute right: [`file_system::Operation::GET_EXTENDED_ATTRIBUTE`] and
-/// [`file_system::Operation::LIST_EXTENDED_ATTRIBUTES`] need [`directory::rights::READ`],
-/// [`file_system::Operation::SET_EXTENDED_ATTRIBUTE`] and
-/// [`file_system::Operation::REMOVE_EXTENDED_ATTRIBUTE`] need [`directory::rights::WRITE`]. Each
+/// no attribute right: [`file_system::Operation::GETXATTR`] and
+/// [`file_system::Operation::LISTXATTR`] need [`directory::rights::READ`],
+/// [`file_system::Operation::SETXATTR`] and
+/// [`file_system::Operation::REMOVEXATTR`] need [`directory::rights::WRITE`]. Each
 /// attribute carries a `u32` kind the layer stores and never interprets
 /// ([`extended_attribute::RAW`] for a POSIX client).
 ///
 /// **BUGS.** The kind is 31 bits, because it rides in the sign-protected half of a reply word
-/// ([`extended_attribute::reply`]); [`file_system::Operation::SET_EXTENDED_ATTRIBUTE`] answers
+/// ([`extended_attribute::reply`]); [`file_system::Operation::SETXATTR`] answers
 /// `EINVAL` for a kind with its top bit set.
 #[doc(alias = "xattr")]
 pub mod extended_attribute;

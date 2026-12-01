@@ -1,4 +1,4 @@
-/// The entry is a directory, so [`crate::file_system::Operation::OPEN_DIRECTORY`] is the verb for
+/// The entry is a directory, so [`crate::file_system::Operation::OPENDIR`] is the verb for
 /// it rather than [`crate::file_system::Operation::OPEN`]. Carried because a listing whose reader
 /// has to open every name to find out what it is turns one enumeration into N opens, and because
 /// completion wants to know.
@@ -29,7 +29,7 @@ pub fn encode(name: &[u8], is_directory: bool, out: &mut [u8]) -> Option<usize> 
 }
 
 /// Walk the records in `buf` (exactly the reply-word count of bytes a
-/// `file_system::Operation::READ_DIRECTORY` reply filled). Stops at the first record that runs off
+/// `file_system::Operation::READDIR` reply filled). Stops at the first record that runs off
 /// the end, which is what a truncated reply looks like and which must not be read as a name. It
 /// stops too at a record whose flags byte sets a bit other than [`IS_DIRECTORY`]: a server sends
 /// zero there, so a set bit is damage or a later version, and neither may be read as this version's

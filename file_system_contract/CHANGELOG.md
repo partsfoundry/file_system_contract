@@ -23,9 +23,6 @@ it.
   past the shared region. Every unused bit then stays free for a later version.
 - A directory record or a name-set record that sets an unknown flag bit is damage, for the same
   reason.
-- Eleven verbs take spelled-out names, such as `GET_SIZE_BYTES`, `READ_DIRECTORY` and
-  `SYNCHRONIZE`. Each keeps its Portable Operating System Interface (POSIX) name as an alias.
-  No wire number changes.
 - The verb table and the per-file policy table are private. `verb::of`, `verb::iter`,
   `file_grant::of` and `file_grant::iter` reach them instead.
 - `Verb`, `Operand` and `Policy` are `#[non_exhaustive]`, and methods read a `Verb`. A row can

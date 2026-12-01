@@ -275,7 +275,7 @@ fn a_torn_blob_reads_back_short_rather_than_wrong() {
 }
 
 /// A listing round-trips through the page encoding, and the widest listing this contract permits
-/// fits one page **exactly**, which is what lets `LIST_EXTENDED_ATTRIBUTES` answer without a
+/// fits one page **exactly**, which is what lets `LISTXATTR` answer without a
 /// cursor. If that stops being true, the verb needs a cursor and the note needs rewriting.
 #[test]
 fn the_widest_listing_fits_one_page_and_round_trips() {

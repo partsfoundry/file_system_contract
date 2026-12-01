@@ -35,10 +35,9 @@ field and word its operation leaves undefined.
   mints and checks against the session's table, so forging one is meaningless.
   `file_system::ROOT` (0) is the bound directory. A transfer is up to
   `file_system::TRANSFER_PAGES` (16) pages, and `file_system::VERSION` is the version. The verbs
-  are `OPEN`, `READ`, `WRITE`, `CLOSE`, `GET_SIZE_BYTES`, `CREATE`, `TRUNCATE`, `OPEN_DIRECTORY`,
-  `READ_DIRECTORY`, `CREATE_DIRECTORY`, `RENAME`, `REMOVE_FILE`, `REMOVE_DIRECTORY`,
-  `GET_EXTENDED_ATTRIBUTE`, `SET_EXTENDED_ATTRIBUTE`, `LIST_EXTENDED_ATTRIBUTES`,
-  `REMOVE_EXTENDED_ATTRIBUTE`, `GET_VOLUME_STATISTICS`, `SYNCHRONIZE`,
+  are `OPEN`, `READ`, `WRITE`, `CLOSE`, `FSTAT`, `CREATE`, `TRUNCATE`, `OPENDIR`, `READDIR`,
+  `MKDIR`, `RENAME`, `UNLINK`, `RMDIR`, `GETXATTR`, `SETXATTR`, `LISTXATTR`, `REMOVEXATTR`,
+  `GET_VOLUME_STATISTICS`, `SYNC`,
   `GET_MODIFICATION_TIME_UNIX_SECONDS`, `SET_MODIFICATION_TIME`,
   `SET_MODIFICATION_TIME_AT_UNIX_SECONDS` and `NARROW`. `BIND`, `UNBIND` and `BIND_SYNC` sit
   outside the verb table's range, so no caretaker forwards them.
@@ -162,7 +161,7 @@ The weekly fuzz job runs every target for a bounded time from its seeds in `fuzz
 - `GET_VOLUME_STATISTICS` answers about the whole image, never a subtree. Its free count is a forecast, not a
   reservation, because the store's `ENOSPC` at write time decides. Two subtrees on one image can
   signal through it.
-- `SYNCHRONIZE` syncs the whole device and does not fence. A write and a sync issued at once on two
+- `SYNC` syncs the whole device and does not fence. A write and a sync issued at once on two
   handles have no order.
 - The verb table does not make the caretakers interchangeable. What each one attenuates to stays
   hand-written.

@@ -1,4 +1,4 @@
-//! Walk an arbitrary `LIST_EXTENDED_ATTRIBUTES` reply, then encode every name the walk read and
+//! Walk an arbitrary `LISTXATTR` reply, then encode every name the walk read and
 //! walk the result.
 //!
 //! The walk must stay inside the reply. The reader accepts a name holding a zero byte, which the

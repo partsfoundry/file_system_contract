@@ -71,7 +71,7 @@ impl Operation {
     /// included, so a success is `>= 1` and strictly increases across calls. `EOPNOTSUPP` (95)
     /// when the device did not offer `VIRTIO_BLK_F_FLUSH`; `EIO` (5) for any status but
     /// `VIRTIO_BLK_S_OK`, `VIRTIO_BLK_S_UNSUPP` included. Both reach a file client unchanged
-    /// through [`crate::file_system::Operation::SYNCHRONIZE`].
+    /// through [`crate::file_system::Operation::SYNC`].
     pub const FLUSH: Self = Self(4);
     /// **Ask the device's logical block size in bytes**: the smallest unit it reads or writes, and
     /// the unit it writes whole or not at all. The count field and `w1` are 0.

@@ -64,7 +64,7 @@ pricing prints depends only on this shape. Each region prices one cost as a slop
 - `chain` prices a path component per level. Every directory below it has the name `c`, so a deeper
   path costs components rather than name bytes. Eight levels give a slope nine points, and the
   deepest open is ten components from the grant.
-- `wide` prices an entry per name. 128 names of four bytes come to 768 bytes of `READ_DIRECTORY`
+- `wide` prices an entry per name. 128 names of four bytes come to 768 bytes of `READDIR`
   records, one page, so the slope is per entry and not per page. Pricing a page boundary would want
   more than 680 names.
 - `narrow` is the control: the shape of `wide` with one file, so the difference is entries alone.

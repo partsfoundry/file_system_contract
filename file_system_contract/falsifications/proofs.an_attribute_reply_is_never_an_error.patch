@@ -14,5 +14,5 @@ diff --git a/src/extended_attribute.rs b/src/extended_attribute.rs
 -    ((kind as i64) << 32) | value_len as i64
 +    ((kind as i64) << 33) | value_len as i64
  }
- /// The kind of a [`file_system::Operation::GET_EXTENDED_ATTRIBUTE`] reply. Only meaningful when the
+ /// The kind of a [`file_system::Operation::GETXATTR`] reply. Only meaningful when the
  /// reply is non-negative.

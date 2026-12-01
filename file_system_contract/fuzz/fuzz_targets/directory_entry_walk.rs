@@ -1,4 +1,4 @@
-//! Walk an arbitrary `READ_DIRECTORY` reply, then encode every entry the walk read and walk the
+//! Walk an arbitrary `READDIR` reply, then encode every entry the walk read and walk the
 //! result.
 //!
 //! The walk must stay inside the reply, and what it read must come back whole from the encoder.
