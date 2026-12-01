@@ -14,7 +14,9 @@ use file_system_contract::extended_attribute::{
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|blob: &[u8]| {
-    let records: Vec<(&[u8], u32, &[u8])> = store::iter(blob).collect();
+    let records: Vec<(&[u8], u32, &[u8])> = store::iter(blob)
+        .map(|record| (record.name, record.kind, record.value))
+        .collect();
     assert_eq!(store::count(blob), records.len());
     for (index, &(name, kind, _)) in records.iter().enumerate() {
         assert!(kind <= MAXIMUM_KIND);
@@ -58,6 +60,8 @@ fuzz_target!(|blob: &[u8]| {
         out.truncate(n);
         rebuilt = out;
     }
-    let again: Vec<(&[u8], u32, &[u8])> = store::iter(&rebuilt).collect();
+    let again: Vec<(&[u8], u32, &[u8])> = store::iter(&rebuilt)
+        .map(|record| (record.name, record.kind, record.value))
+        .collect();
     assert_eq!(again, records);
 });

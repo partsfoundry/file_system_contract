@@ -1,4 +1,4 @@
-use crate::*;
+use crate::start_conventions::{grant, nameset};
 
 #[test]
 fn a_granted_name_survives_the_two_argument_words() {
@@ -97,8 +97,9 @@ fn grant_words_pack_exactly() {
     assert_eq!(grant::pack_name(b"abcdefghijklmnopq"), None);
 }
 
-/// **The root of the shell's namespace is an empty name with the rights beside it.** `fits` refuses an empty name, so zero cannot be a real directory's length, and a
-/// caretaker reads it as "narrow the handle you hold" with the rights from the same word.
+/// **The root of the shell's namespace is an empty name with the rights beside it.** `fits` refuses
+/// an empty name, so zero cannot be a real directory's length, and a caretaker reads it as "narrow
+/// the handle you hold" with the rights from the same word.
 #[test]
 fn a_root_grant_is_an_empty_name_carrying_its_rights() {
     assert!(!grant::fits(b""));

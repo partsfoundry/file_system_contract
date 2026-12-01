@@ -1,3 +1,4 @@
+use crate::start_conventions::{file_grant, grant};
 use crate::*;
 
 // The crate is `no_std`, so its own tests have to say where the allocating types come from. They
@@ -20,14 +21,15 @@ fn the_order_check_refuses_two_rows_out_of_place() {
 
 #[test]
 fn every_verb_has_a_row_that_says_what_its_words_mean() {
-    for operation in verb::FIRST..=verb::LAST {
-        let v = verb::of(operation).unwrap_or_else(|| panic!("opcode {operation} has no row"));
+    for byte in verb::FIRST.0..=verb::LAST.0 {
+        let operation = file_system::Operation::from(byte);
+        let v = verb::of(operation).unwrap_or_else(|| panic!("opcode {byte} has no row"));
         assert_eq!(
             v.operation, operation,
             "{} is filed under the wrong opcode",
             v.name
         );
-        assert!(!v.name.is_empty(), "opcode {operation} has no name");
+        assert!(!v.name.is_empty(), "opcode {byte} has no name");
         // A verb cannot state its rights two ways at once: `Rights::allows` is "all of", so an
         // any-of requirement folded into `needs_all` would demand both and refuse a capability
         // the server would have accepted.
@@ -50,7 +52,7 @@ fn every_verb_has_a_row_that_says_what_its_words_mean() {
         );
     }
     // The one any-of in the contract, pinned so that folding it into `needs_all` fails here.
-    let open = *verb::of(file_system::OPEN).unwrap();
+    let open = *verb::of(file_system::Operation::OPEN).unwrap();
     assert_eq!(
         open.needs_any,
         directory::rights::READ | directory::rights::WRITE
@@ -58,8 +60,7 @@ fn every_verb_has_a_row_that_says_what_its_words_mean() {
     assert_eq!(open.needs_all, 0);
 
     // The five verbs that hand back authority, which is what a renumbering proxy must install.
-    let mints: Vec<&str> = (verb::FIRST..=verb::LAST)
-        .filter_map(verb::of)
+    let mints: Vec<&str> = verb::iter()
         .filter(|v| v.mints_handle)
         .map(|v| v.name)
         .collect();
@@ -72,15 +73,16 @@ fn every_verb_has_a_row_that_says_what_its_words_mean() {
 #[test]
 fn bind_and_unbind_are_not_directory_verbs() {
     for code in [
-        file_system::BIND,
-        file_system::UNBIND,
-        file_system::BIND_SYNC,
+        file_system::Operation::BIND,
+        file_system::Operation::UNBIND,
+        file_system::Operation::BIND_SYNC,
     ] {
         assert!(
             verb::of(code).is_none(),
-            "a caretaker would forward opcode {code}"
+            "a caretaker would forward opcode {}",
+            code.0
         );
-        assert!(code > verb::LAST);
+        assert!(code.0 > verb::LAST.0);
     }
 }
 
@@ -89,12 +91,15 @@ fn bind_and_unbind_are_not_directory_verbs() {
 /// it (it cannot widen), and a renumbering proxy must install the handle it mints.
 #[test]
 fn narrow_carries_a_mask_and_a_minted_handle_and_no_name() {
-    let v = verb::of(file_system::NARROW).unwrap();
+    let v = verb::of(file_system::Operation::NARROW).unwrap();
     assert_eq!(v.name, "NARROW");
-    assert_eq!(file_system::NARROW, 23);
+    assert_eq!(u8::from(file_system::Operation::NARROW), 23);
     assert_eq!((v.needs_all, v.needs_any), (0, 0));
     assert!(!v.carries_len(), "NARROW resolves no name");
-    assert!(v.carries_w1, "the rights mask rides in the second word");
+    assert!(
+        v.carries_second_word,
+        "the rights mask rides in the second word"
+    );
     assert!(v.mints_handle);
     assert!(!v.mutates());
     assert!(!v.takes_name());
@@ -112,13 +117,13 @@ fn only_narrow_reissues_a_handle_without_a_name() {
     assert_eq!(reissuing, ["NARROW"]);
 }
 
-/// **`GET_VOLUME_STATISTICS` asks for no right and mints no handle**, which is the whole of its row and the
-/// part a caretaker acts on. Spelled out rather than derived, for [`verb::TABLE`]'s reason: a
-/// row that grew a rights requirement would silently make a write-only grant unable to ask
+/// **`GET_VOLUME_STATISTICS` asks for no right and mints no handle**, which is the whole of its row
+/// and the part a caretaker acts on. Spelled out rather than derived, for [`verb::TABLE`]'s reason:
+/// a row that grew a rights requirement would silently make a write-only grant unable to ask
 /// whether its next write fits.
 #[test]
 fn get_volume_statistics_names_a_handle_and_nothing_else() {
-    let v = verb::of(file_system::GET_VOLUME_STATISTICS).unwrap();
+    let v = verb::of(file_system::Operation::GET_VOLUME_STATISTICS).unwrap();
     assert_eq!(v.name, "GET_VOLUME_STATISTICS");
     assert_eq!(v.needs_all, 0);
     assert_eq!(v.needs_any, 0);
@@ -126,14 +131,17 @@ fn get_volume_statistics_names_a_handle_and_nothing_else() {
         !v.carries_len(),
         "GET_VOLUME_STATISTICS's length field counts nothing"
     );
-    assert!(!v.carries_w1, "GET_VOLUME_STATISTICS has no second word");
+    assert!(
+        !v.carries_second_word,
+        "GET_VOLUME_STATISTICS has no second word"
+    );
     assert!(!v.mints_handle);
     assert!(!v.mutates(), "asking how full a disk is changes nothing");
     assert!(!v.takes_name(), "a name filter has nothing to filter here");
     // Forwarded through a per-file grant: see the policy row's own comment.
     assert_eq!(
-        verb::file_grant::of(file_system::GET_VOLUME_STATISTICS),
-        Some(verb::file_grant::Policy::Forward)
+        file_grant::of(file_system::Operation::GET_VOLUME_STATISTICS),
+        Some(file_grant::Policy::Forward)
     );
 }
 
@@ -146,8 +154,7 @@ fn get_volume_statistics_names_a_handle_and_nothing_else() {
 /// nothing.
 #[test]
 fn the_filter_sees_exactly_the_verbs_that_name_a_directory_entry() {
-    let filtered: Vec<&str> = (verb::FIRST..=verb::LAST)
-        .filter_map(verb::of)
+    let filtered: Vec<&str> = verb::iter()
         .filter(|v| v.takes_name())
         .map(|v| v.name)
         .collect();
@@ -172,10 +179,10 @@ fn the_filter_sees_exactly_the_verbs_that_name_a_directory_entry() {
     // distinction `Operand::Payload` exists to make. Filtering it would refuse a program its own
     // file's attributes on the grounds that the attribute is not in the directory.
     for operation in [
-        file_system::GETXATTR,
-        file_system::SETXATTR,
-        file_system::LISTXATTR,
-        file_system::REMOVEXATTR,
+        file_system::Operation::GETXATTR,
+        file_system::Operation::SETXATTR,
+        file_system::Operation::LISTXATTR,
+        file_system::Operation::REMOVEXATTR,
     ] {
         assert!(
             !verb::of(operation).unwrap().takes_name(),
@@ -185,14 +192,13 @@ fn the_filter_sees_exactly_the_verbs_that_name_a_directory_entry() {
 }
 
 /// **Every mutating verb is refused by a read-only per-file grant**, which is what makes the
-/// attribute forwarding safe: `SETXATTR` and `REMOVEXATTR` mutate, so a read grant must not pass
-/// them on, and a file caretaker decides that from `mutates()` rather than from a list of
-/// verbs somebody maintains.
+/// attribute forwarding safe: `SETXATTR` and `REMOVEXATTR` mutate, so a
+/// read grant must not pass them on, and a file caretaker decides that from `mutates()` rather than
+/// from a list of verbs somebody maintains.
 #[test]
 fn a_read_only_file_grant_refuses_every_verb_that_mutates() {
-    use verb::file_grant::Policy;
-    let mutating: Vec<&str> = (verb::FIRST..=verb::LAST)
-        .filter_map(verb::of)
+    use file_grant::Policy;
+    let mutating: Vec<&str> = verb::iter()
         .filter(|v| v.mutates())
         .map(|v| v.name)
         .collect();
@@ -215,9 +221,7 @@ fn a_read_only_file_grant_refuses_every_verb_that_mutates() {
     );
     // Nothing that mutates may be answered locally: `Forward` is the only policy that consults
     // the grant's direction, and `Refused` never reaches the server at all.
-    for operation in verb::FIRST..=verb::LAST {
-        let v = verb::of(operation).unwrap();
-        let p = verb::file_grant::of(operation).unwrap();
+    for (v, p) in file_grant::iter() {
         if v.mutates() {
             assert!(
                 matches!(p, Policy::Forward | Policy::Refused(_)),
@@ -237,15 +241,15 @@ fn a_read_only_file_grant_refuses_every_verb_that_mutates() {
 /// quietly reverted this would pass every other test here.
 #[test]
 fn a_per_file_grant_carries_its_files_attributes() {
-    use verb::file_grant::Policy;
+    use file_grant::Policy;
     for operation in [
-        file_system::GETXATTR,
-        file_system::SETXATTR,
-        file_system::LISTXATTR,
-        file_system::REMOVEXATTR,
+        file_system::Operation::GETXATTR,
+        file_system::Operation::SETXATTR,
+        file_system::Operation::LISTXATTR,
+        file_system::Operation::REMOVEXATTR,
     ] {
         assert_eq!(
-            verb::file_grant::of(operation),
+            file_grant::of(operation),
             Some(Policy::Forward),
             "{} is not forwarded, so a program behind a per-file grant cannot reach its own \
              file's attributes",
@@ -254,8 +258,16 @@ fn a_per_file_grant_carries_its_files_attributes() {
     }
     // The read half must be reachable through a read-only grant, which is the case that
     // motivated the milestone: `wc report.txt` should be able to ask what is attached to it.
-    assert!(!verb::of(file_system::GETXATTR).unwrap().mutates());
-    assert!(!verb::of(file_system::LISTXATTR).unwrap().mutates());
+    assert!(
+        !verb::of(file_system::Operation::GETXATTR)
+            .unwrap()
+            .mutates()
+    );
+    assert!(
+        !verb::of(file_system::Operation::LISTXATTR)
+            .unwrap()
+            .mutates()
+    );
 }
 
 /// **A file capability is not a directory, and the refusals still say which kind of "no" it is.**
@@ -267,9 +279,9 @@ fn a_per_file_grant_carries_its_files_attributes() {
 /// it should: the caller named a handle this program never minted.
 #[test]
 fn a_file_grants_refusals_keep_their_separate_meanings() {
-    use verb::file_grant::Policy;
+    use file_grant::Policy;
     assert_eq!(
-        verb::file_grant::of(file_system::CREATE),
+        file_grant::of(file_system::Operation::CREATE),
         Some(Policy::Refused(grant::ENOTDIR)),
         "CREATE must say `this is not a directory`, never `you were denied`"
     );
@@ -278,31 +290,39 @@ fn a_file_grants_refusals_keep_their_separate_meanings() {
     // give meaning to. The two must stay distinguishable, because `EBADF` is also what a
     // forged handle gets, and a client cannot act on a word that means both.
     for operation in [
-        file_system::OPENDIR,
-        file_system::READDIR,
-        file_system::MKDIR,
-        file_system::RENAME,
-        file_system::UNLINK,
-        file_system::RMDIR,
-        file_system::NARROW,
+        file_system::Operation::OPENDIR,
+        file_system::Operation::READDIR,
+        file_system::Operation::MKDIR,
+        file_system::Operation::RENAME,
+        file_system::Operation::UNLINK,
+        file_system::Operation::RMDIR,
+        file_system::Operation::NARROW,
     ] {
         assert_eq!(
-            verb::file_grant::of(operation),
+            file_grant::of(operation),
             Some(Policy::Refused(grant::ENOTDIR)),
             "a directory verb through a file grant is ENOTDIR, not EBADF",
         );
     }
     // The two the caretaker answers out of what it holds rather than by asking the server.
-    assert_eq!(verb::file_grant::of(file_system::OPEN), Some(Policy::Local));
     assert_eq!(
-        verb::file_grant::of(file_system::CLOSE),
+        file_grant::of(file_system::Operation::OPEN),
+        Some(Policy::Local)
+    );
+    assert_eq!(
+        file_grant::of(file_system::Operation::CLOSE),
         Some(Policy::Local)
     );
     // An opcode the contract does not carry has no row and no policy, in both tables at once, so
     // a caretaker's one refusal site covers a forged opcode as well as a forged handle.
-    assert!(verb::of(verb::LAST + 1).is_none());
-    assert!(verb::file_grant::of(verb::LAST + 1).is_none());
-    assert!(verb::of(0).is_none(), "0 is not a verb");
+    let past = file_system::Operation::from(verb::LAST.0 + 1);
+    assert!(verb::of(past).is_none());
+    assert!(file_grant::of(past).is_none());
+    assert!(
+        verb::of(file_system::Operation::from(0)).is_none(),
+        "0 is not a verb"
+    );
+    assert!(file_grant::of(file_system::Operation::from(0)).is_none());
 }
 
 // The tests from here down each pin something a mutation run over this crate showed nothing
@@ -326,9 +346,9 @@ fn the_verb_predicates_partition_the_table_as_documented() {
         "SYNC",
         "NARROW",
     ];
-    // needs_all intersects WRITE | CREATE | REMOVE. SET_MODIFICATION_TIME_AT_UNIX_SECONDS's needs_all also carries
-    // SET_MODIFICATION_TIME_AT, but it mutates because it carries WRITE too; SET_MODIFICATION_TIME_AT alone never appears
-    // without WRITE, by this table's own construction.
+    // needs_all intersects WRITE | CREATE | REMOVE. SET_MODIFICATION_TIME_AT_UNIX_SECONDS's
+    // needs_all also carries SET_MODIFICATION_TIME_AT, but it mutates because it carries WRITE too;
+    // SET_MODIFICATION_TIME_AT alone never appears without WRITE, by this table's own construction.
     let mutating = [
         "WRITE",
         "CREATE",
@@ -362,9 +382,9 @@ fn the_verb_predicates_partition_the_table_as_documented() {
 /// **A row the compiler built through `row` is the row `row` builds at run time.**
 ///
 /// `row` is only ever evaluated by the compiler, building [`verb::TABLE`], so a coverage run counts
-/// none of its lines; inside the old single-file crate root that went unnoticed, and in its own file
-/// it put `verb.rs` under the per-file coverage floor. This runs it, and pins the one thing it decides on its own: a
-/// row spelled through it asks for no any-of right.
+/// none of its lines; inside the old single-file crate root that went unnoticed, and in its own
+/// file it put `verb.rs` under the per-file coverage floor. This runs it, and pins the one thing it
+/// decides on its own: a row spelled through it asks for no any-of right.
 #[test]
 fn a_row_built_at_run_time_is_the_row_the_compiler_built() {
     let mut rebuilt = 0;
@@ -373,13 +393,13 @@ fn a_row_built_at_run_time_is_the_row_the_compiler_built() {
             v.operation,
             v.name,
             v.operand,
-            v.carries_w1,
+            v.carries_second_word,
             v.mints_handle,
             v.needs_all,
         );
         assert_eq!(
-            (r.operation, r.name, r.operand, r.carries_w1),
-            (v.operation, v.name, v.operand, v.carries_w1)
+            (r.operation, r.name, r.operand, r.carries_second_word),
+            (v.operation, v.name, v.operand, v.carries_second_word)
         );
         assert_eq!(
             (r.mints_handle, r.needs_all, r.needs_any),
@@ -395,7 +415,7 @@ fn a_row_built_at_run_time_is_the_row_the_compiler_built() {
 /// The table's types compare and hash, so a caller can key a map off a row or a policy.
 #[test]
 fn rows_compare_and_hash() {
-    let open = *verb::of(file_system::OPEN).unwrap();
+    let open = *verb::of(file_system::Operation::OPEN).unwrap();
     assert_eq!(open, verb::TABLE[0]);
     assert_ne!(open, verb::TABLE[1]);
     let operands: std::collections::HashSet<verb::Operand> =
@@ -403,4 +423,25 @@ fn rows_compare_and_hash() {
     assert_eq!(operands.len(), 4);
     let rows: std::collections::HashSet<verb::Verb> = verb::TABLE.into_iter().collect();
     assert_eq!(rows.len(), verb::TABLE.len());
+}
+
+/// **The accessors read the row**, and the iterator walks the table in opcode order, once.
+#[test]
+fn the_accessors_and_the_iterator_agree_with_the_table() {
+    assert_eq!(verb::iter().len(), verb::TABLE.len());
+    for (v, row) in verb::iter().zip(verb::TABLE.iter()) {
+        assert_eq!(v, row);
+        assert_eq!(v.operation(), row.operation);
+        assert_eq!(v.name(), row.name);
+        assert_eq!(v.operand(), row.operand);
+        assert_eq!(v.carries_second_word(), row.carries_second_word);
+        assert_eq!(v.mints_handle(), row.mints_handle);
+        assert_eq!(v.needs_all(), row.needs_all);
+        assert_eq!(v.needs_any(), row.needs_any);
+        assert_eq!(verb::of(v.operation()), Some(v));
+    }
+    assert_eq!(file_grant::iter().len(), verb::TABLE.len());
+    for (v, policy) in file_grant::iter() {
+        assert_eq!(file_grant::of(v.operation()), Some(policy), "{}", v.name);
+    }
 }

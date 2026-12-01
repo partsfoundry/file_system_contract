@@ -7,12 +7,12 @@ Expected to fail: the table's index-out-of-bounds check at `LAST + 1`.
 diff --git a/src/verb.rs b/src/verb.rs
 --- a/src/verb.rs
 +++ b/src/verb.rs
-@@ -322,7 +322,7 @@
+@@ -394,7 +394,7 @@
  /// A caretaker's whole dispatch is this lookup plus the fields it returns, so an opcode a client
  /// invents is refused at one site rather than falling through a match's catch-all.
- pub const fn of(operation: u64) -> Option<&'static Verb> {
--    if operation < FIRST || operation > LAST {
-+    if operation < FIRST || operation > LAST + 1 {
+ pub const fn of(operation: Operation) -> Option<&'static Verb> {
+-    if operation.0 < FIRST.0 || operation.0 > LAST.0 {
++    if operation.0 < FIRST.0 || operation.0 > LAST.0 + 1 {
          return None;
      }
-     Some(&TABLE[(operation - FIRST) as usize])
+     Some(&TABLE[(operation.0 - FIRST.0) as usize])

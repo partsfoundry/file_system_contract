@@ -11,7 +11,8 @@
 //! - The dependency on `file_system_contract` is a path inside this repository's workspace, so this
 //!   crate builds only beside it.
 //! - Much of the crate describes the QEMU test runs of the stack it was written for (the
-//!   witnesses, the benchmark phases), not a filesystem in general. A third party gets the file names and the shapes as examples.
+//!   witnesses, the benchmark phases), not a filesystem in general. A third party gets the file
+//!   names and the shapes as examples.
 //! - The harness in [`image`] stages and verifies the image, and nothing more. The programs that
 //!   drive the witnesses and the benchmarks live with that stack.
 //! - [`image::verify`] checks names and bytes, not permissions or timestamps.
@@ -246,8 +247,8 @@ pub mod tree {
     pub const NAVIGATION_TOUCH_AT_RFC3339: &str = "2030-01-01T00:00:00Z";
     /// [`NAVIGATION_TOUCH_AT_RFC3339`] in Unix seconds, the value the wire and a read-back use.
     pub const NAVIGATION_TOUCH_AT_UNIX_SECONDS: u64 = 1_893_456_000;
-    /// The directory the navigating witness makes with `MKDIR` and attenuates to `WRITE` without
-    /// `SET_MODIFICATION_TIME_AT`, run-indexed.
+    /// The directory the navigating witness makes with `MKDIR` and attenuates to `WRITE`
+    /// without `SET_MODIFICATION_TIME_AT`, run-indexed.
     pub const NAVIGATION_TOUCH_NO_SETTIME: &str = "nav-notime";
 
     /// The directory in [`NAVIGATION_DIRECTORY`] that `bind`'s witness binds to

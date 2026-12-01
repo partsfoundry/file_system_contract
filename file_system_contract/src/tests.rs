@@ -8,14 +8,13 @@ fn every_opcode_is_distinct_and_fits_its_field() {
     // The table lists every verb from `FIRST` to `LAST`, and the compile-time assertions in `verb`
     // prove it complete and in order; the three bind verbs sit outside it.
     let mut operations = std::vec::Vec::new();
-    for row in &verb::TABLE {
-        operations.push((row.name, row.operation));
+    for row in verb::iter() {
+        operations.push((row.name(), u8::from(row.operation())));
     }
-    operations.push(("BIND", file_system::BIND));
-    operations.push(("UNBIND", file_system::UNBIND));
-    operations.push(("BIND_SYNC", file_system::BIND_SYNC));
+    operations.push(("BIND", u8::from(file_system::Operation::BIND)));
+    operations.push(("UNBIND", u8::from(file_system::Operation::UNBIND)));
+    operations.push(("BIND_SYNC", u8::from(file_system::Operation::BIND_SYNC)));
     for (i, (na, a)) in operations.iter().enumerate() {
-        assert!(*a <= 0xff, "{na} does not fit the 8-bit opcode field");
         assert_ne!(
             *a, 0,
             "0 is not a verb: a zeroed word must not decode as one"
@@ -27,8 +26,8 @@ fn every_opcode_is_distinct_and_fits_its_field() {
     // The blk protocol is a separate namespace on a separate endpoint, so its numbers may and do
     // overlap. Asserted so nobody "fixes" the overlap and renumbers a live wire.
     assert_eq!(
-        block::READ,
-        file_system::OPEN,
+        u8::from(block::Operation::READ),
+        u8::from(file_system::Operation::OPEN),
         "the two protocols are deliberately independent"
     );
 }

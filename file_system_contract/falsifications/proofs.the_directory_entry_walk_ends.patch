@@ -7,12 +7,12 @@ Expected to fail: the unwinding assertion of the walk's loop, and `assert!(consu
 diff --git a/src/directory_entry.rs b/src/directory_entry.rs
 --- a/src/directory_entry.rs
 +++ b/src/directory_entry.rs
-@@ -90,7 +90,7 @@ impl<'a> Iterator for Entries<'a> {
+@@ -104,7 +104,7 @@
              self.damage = Some(self.at);
              return None;
          };
--        self.at += record_len(record.0.len());
-+        self.at += record.0.len();
+-        self.at += record_len(record.name.len());
++        self.at += record.name.len();
          Some(record)
      }
  }

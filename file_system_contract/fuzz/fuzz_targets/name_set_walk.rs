@@ -6,7 +6,7 @@
 
 #![no_main]
 
-use file_system_contract::{grant, nameset};
+use file_system_contract::start_conventions::{grant, nameset};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|set: &[u8]| {

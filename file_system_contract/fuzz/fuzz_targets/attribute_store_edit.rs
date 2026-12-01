@@ -13,8 +13,8 @@ use file_system_contract::extended_attribute::{
     E2BIG, ENODATA, ENOSPC, ERANGE, MAXIMUM_ATTRIBUTES, MAXIMUM_KIND, MAXIMUM_VALUE_BYTES,
     is_valid_name, store,
 };
-use store::EditError::{Damaged, Rejected};
 use libfuzzer_sys::fuzz_target;
+use store::EditError::{Damaged, Rejected};
 
 type Record<'a> = (&'a [u8], u32, &'a [u8]);
 
@@ -39,7 +39,10 @@ fuzz_target!(|data: &[u8]| {
     };
 
     let mut walk = store::iter(blob);
-    let before: Vec<Record> = walk.by_ref().collect();
+    let before: Vec<Record> = walk
+        .by_ref()
+        .map(|record| (record.name, record.kind, record.value))
+        .collect();
     let damage = walk.damage_offset();
     let present = before.iter().any(|(other, ..)| *other == name);
     // A record the walk read but the writer refuses: a value longer than any the store writes.
@@ -74,7 +77,9 @@ fuzz_target!(|data: &[u8]| {
         match store::set(blob, name, kind, value, &mut out) {
             Ok(n) => {
                 assert_eq!(damage, None);
-                let after: Vec<Record> = store::iter(&out[..n]).collect();
+                let after: Vec<Record> = store::iter(&out[..n])
+                    .map(|record| (record.name, record.kind, record.value))
+                    .collect();
                 assert_eq!(after, expected);
                 assert_eq!(store::get(&out[..n], name), Some((kind, value)));
             }
@@ -112,7 +117,9 @@ fuzz_target!(|data: &[u8]| {
                     .copied()
                     .filter(|(other, ..)| *other != name)
                     .collect();
-                let after: Vec<Record> = store::iter(&out[..n]).collect();
+                let after: Vec<Record> = store::iter(&out[..n])
+                    .map(|record| (record.name, record.kind, record.value))
+                    .collect();
                 assert_eq!(after, expected);
                 assert_eq!(store::get(&out[..n], name), None);
             }

@@ -1,4 +1,5 @@
-//! Walk an arbitrary `LISTXATTR` reply, then encode every name the walk read and walk the result.
+//! Walk an arbitrary `LISTXATTR` reply, then encode every name the walk read and
+//! walk the result.
 //!
 //! The walk must stay inside the reply. The reader accepts a name holding a zero byte, which the
 //! encoder refuses because the store never holds one, so the round trip is checked over the names
@@ -17,7 +18,7 @@ fuzz_target!(|reply: &[u8]| {
     let mut out = vec![0u8; read];
     let mut used = 0;
     for name in &names {
-        match list::encode(&mut out[used..], name) {
+        match list::encode(name, &mut out[used..]) {
             Some(n) => {
                 assert!(is_valid_name(name));
                 used += n;
