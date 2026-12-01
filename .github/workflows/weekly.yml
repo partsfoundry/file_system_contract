@@ -7,13 +7,13 @@ permissions:
   contents: read
 jobs:
   weekly-file_system_contract:
-    uses: partsfoundry/crate-workflows/.github/workflows/weekly.yml@0a4d991e31fc77be19b8c5ecb769d4dc6b58e2db
+    uses: partsfoundry/crate-workflows/.github/workflows/weekly.yml@cc024774fc2924456426f24b1c0a4fcc6d1cdf64
     with:
       manifest-path: file_system_contract/Cargo.toml
     secrets:
       SETTINGS_TOKEN: ${{ secrets.SETTINGS_TOKEN }}
   weekly-file_system_fixture:
-    uses: partsfoundry/crate-workflows/.github/workflows/weekly.yml@0a4d991e31fc77be19b8c5ecb769d4dc6b58e2db
+    uses: partsfoundry/crate-workflows/.github/workflows/weekly.yml@cc024774fc2924456426f24b1c0a4fcc6d1cdf64
     with:
       manifest-path: file_system_fixture/Cargo.toml
       # The settings drift is the repository's, and the first call reads it. The stranger cadence
