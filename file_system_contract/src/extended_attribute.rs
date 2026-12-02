@@ -36,30 +36,30 @@ pub const MAXIMUM_KIND: u32 = i32::MAX as u32;
 /// knows nothing about kinds writes the right one by writing nothing.
 pub const RAW: u32 = 0;
 
-/// `ENODATA`: the named attribute is not set on this node. The only error that means absence,
+/// `ENOATTR`: the named attribute is not set on this node. The only error that means absence,
 /// which is the discipline `ENOENT` earns in [`directory::explain`]: an instrument that reads any
 /// failure as "not there" reports filesystems that never existed.
 ///
-/// The POSIX error number, spelled as `errno.h` spells it.
-#[doc(alias = "no data available")]
-pub const ENODATA: i32 = 61;
+/// FreeBSD's number for it (`sys/sys/errno.h`), spelled as `errno.h` spells it.
+#[doc(alias = "attribute not found")]
+pub const ENOATTR: i32 = 87;
 /// `ERANGE`: the name is empty, longer than [`MAXIMUM_NAME_BYTES`], or holds a zero byte. A fact
 /// about the name, not about the capability.
 ///
-/// The POSIX error number, spelled as `errno.h` spells it.
+/// FreeBSD's number for it (`sys/sys/errno.h`), spelled as `errno.h` spells it.
 #[doc(alias = "result out of range")]
 pub const ERANGE: i32 = 34;
 /// `E2BIG`: the value is longer than [`MAXIMUM_VALUE_BYTES`].
 ///
-/// The POSIX error number, spelled as `errno.h` spells it.
+/// FreeBSD's number for it (`sys/sys/errno.h`), spelled as `errno.h` spells it.
 #[doc(alias = "argument list too long")]
 pub const E2BIG: i32 = 7;
 /// `ENOSPC`: the node already holds [`MAXIMUM_ATTRIBUTES`] attributes and this would be a new one.
 ///
-/// The POSIX error number, spelled as `errno.h` spells it.
+/// FreeBSD's number for it (`sys/sys/errno.h`), spelled as `errno.h` spells it.
 #[doc(alias = "no space left on device")]
 pub const ENOSPC: i32 = 28;
-/// `EOPNOTSUPP`: **this capability does not offer extended attributes at all.**
+/// `ENOTSUP`, which is `EOPNOTSUPP`: **this capability does not offer extended attributes at all.**
 ///
 /// The rule is that a backend which cannot meet a verb's guarantee does not offer
 /// the verb, and that the refusal is loud. A caretaker (a proxy that narrows a directory
@@ -69,9 +69,9 @@ pub const ENOSPC: i32 = 28;
 /// malformed. `EINVAL` would have been the silent degradation, because it reads as "you sent
 /// nonsense" rather than "this does not do that".
 ///
-/// The POSIX error number, spelled as `errno.h` spells it.
+/// FreeBSD's number for it (`sys/sys/errno.h`), spelled as `errno.h` spells it.
 #[doc(alias = "operation not supported")]
-pub const ENOTSUP: i32 = 95;
+pub const ENOTSUP: i32 = 45;
 
 /// **The reserved name the attribute store lives under**, in the image root.
 ///
@@ -266,7 +266,7 @@ pub mod list {
 /// a recovery tool can read it.
 pub mod store {
     use super::{
-        E2BIG, ENODATA, ENOSPC, ERANGE, MAXIMUM_ATTRIBUTES, MAXIMUM_KIND, MAXIMUM_VALUE_BYTES,
+        E2BIG, ENOATTR, ENOSPC, ERANGE, MAXIMUM_ATTRIBUTES, MAXIMUM_KIND, MAXIMUM_VALUE_BYTES,
         is_valid_name,
     };
 
@@ -446,7 +446,7 @@ pub mod store {
     /// # Errors
     ///
     /// [`EditError::Rejected`] with [`ERANGE`] for a name the store cannot hold, with
-    /// [`ENODATA`] when `name` was not set (the caller asked about one specific thing, so "it was
+    /// [`ENOATTR`] when `name` was not set (the caller asked about one specific thing, so "it was
     /// not there" is the answer rather than a silent success), and with [`ENOSPC`] when a record
     /// the walk read is one the store never writes. [`EditError::Damaged`] for a blob whose walk
     /// stopped short of its end, as [`set`] refuses one.
@@ -454,7 +454,7 @@ pub mod store {
     /// # Examples
     ///
     /// ```
-    /// use file_system_contract::extended_attribute::{ENODATA, RAW, store};
+    /// use file_system_contract::extended_attribute::{ENOATTR, RAW, store};
     ///
     /// let mut blob = [0u8; 64];
     /// let n = store::set(&[], b"user.comment", RAW, b"draft", &mut blob)?;
@@ -462,7 +462,7 @@ pub mod store {
     /// assert_eq!(store::remove(&blob[..n], b"user.comment", &mut emptied)?, 0);
     /// assert_eq!(
     ///     store::remove(&[], b"user.comment", &mut emptied),
-    ///     Err(store::EditError::Rejected { code: ENODATA }),
+    ///     Err(store::EditError::Rejected { code: ENOATTR }),
     /// );
     /// # Ok::<(), store::EditError>(())
     /// ```
@@ -493,7 +493,7 @@ pub mod store {
         if found {
             Ok(used)
         } else {
-            Err(EditError::Rejected { code: ENODATA })
+            Err(EditError::Rejected { code: ENOATTR })
         }
     }
 
@@ -504,7 +504,7 @@ pub mod store {
     pub enum EditError {
         /// The request was refused with this error number, one the serve loop answers as it is.
         Rejected {
-            /// The error number: [`ERANGE`], [`E2BIG`], `EINVAL`, [`ENOSPC`] or [`ENODATA`].
+            /// The error number: [`ERANGE`], [`E2BIG`], `EINVAL`, [`ENOSPC`] or [`ENOATTR`].
             code: i32,
         },
         /// The blob holds a record the walk could not read, so an edit would drop it and every

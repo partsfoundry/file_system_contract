@@ -52,7 +52,7 @@ fn the_error_range_is_bounded_at_both_ends() {
     assert_eq!(error::code(-4096), Some(EPROTO));
     assert_eq!(error::code(i64::MIN), Some(EPROTO));
     assert_eq!(error::code(-5_000_000_000), Some(EPROTO)); // once a truncated 705_032_704
-    assert_eq!(EPROTO, 71);
+    assert_eq!(EPROTO, 92);
     // Success never reads as an error, at its own bounds.
     assert_eq!(error::code(0), None);
     assert_eq!(error::code(i64::MAX), None);
@@ -78,4 +78,44 @@ fn a_sender_cannot_send_a_code_past_the_bound() {
 #[should_panic(expected = "1..=MAXIMUM_ERRNO")]
 fn a_sender_cannot_send_a_negative_code() {
     let _ = error::word(-2);
+}
+
+/// **Every error number this contract names is FreeBSD's**, as `sys/sys/errno.h` on freebsd-src
+/// main numbers it (revision fe814492cbf0, where `ELAST` is 97). The left column is transcribed
+/// from that file; a constant that drifts from it, or a number past `ELAST`, fails here. The bare
+/// numbers [`directory::explain`] matches (`ENOENT`, `EEXIST`, `EBADF`, `EMFILE`) are checked too.
+#[test]
+fn every_error_number_is_freebsds() {
+    use start_conventions::{file_grant, grant};
+    const ELAST: i32 = 97;
+    let named: [(&str, i32, i32); 19] = [
+        ("EPERM", 1, directory::EPERM),
+        ("ENOENT", 2, 2),
+        ("E2BIG", 7, extended_attribute::E2BIG),
+        ("EBADF", 9, file_grant::EBADF),
+        ("EEXIST", 17, 17),
+        ("ENOTDIR", 20, directory::ENOTDIR),
+        ("ENOTDIR", 20, grant::ENOTDIR),
+        ("EISDIR", 21, directory::EISDIR),
+        ("EINVAL", 22, directory::EINVAL),
+        ("EMFILE", 24, 24),
+        ("ENOSPC", 28, extended_attribute::ENOSPC),
+        ("EROFS", 30, directory::EROFS),
+        ("EROFS", 30, grant::EROFS),
+        ("ERANGE", 34, extended_attribute::ERANGE),
+        // `ENOTSUP` is defined as `EOPNOTSUPP` there.
+        ("EOPNOTSUPP", 45, extended_attribute::ENOTSUP),
+        ("ENOTEMPTY", 66, directory::ENOTEMPTY),
+        ("ENOATTR", 87, extended_attribute::ENOATTR),
+        ("EPROTO", 92, EPROTO),
+        ("ELAST", 97, ELAST),
+    ];
+    for (name, freebsd, ours) in named {
+        assert_eq!(ours, freebsd, "{name}");
+        assert!((1..=ELAST).contains(&ours), "{name} is past ELAST");
+        assert!(
+            ours <= MAXIMUM_ERRNO,
+            "{name} is past the reply word's bound"
+        );
+    }
 }

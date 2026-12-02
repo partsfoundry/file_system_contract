@@ -200,7 +200,7 @@ impl Operation {
     /// **Read one extended attribute of the node a handle names**, file or directory. The name is
     /// [`request_length_bytes`] bytes at the start of the shared page, and `w1` is 0. Reply `r0` =
     /// [`super::extended_attribute::reply`], packing the value's type code and length, with the
-    /// value in the shared page; `ENODATA` if it is not set.
+    /// value in the shared page; `ENOATTR` if it is not set.
     ///
     /// Needs [`super::directory::rights::READ`] on the handle, else `EBADF`, as [`Operation::READ`]
     /// does. See [`super::extended_attribute`] for why there is no attribute right.
@@ -243,7 +243,7 @@ impl Operation {
     /// **Remove one extended attribute from the node a handle names**.
     ///
     /// [`Operation::GETXATTR`]'s shape: the name is [`request_length_bytes`] bytes at
-    /// the start of the shared page, the second word is 0. Reply `r0` = 0, or `ENODATA` if the
+    /// the start of the shared page, the second word is 0. Reply `r0` = 0, or `ENOATTR` if the
     /// attribute was not set. Removing an attribute that is not there is an **error, not a no-op**,
     /// because the caller asked about a specific thing and "it was not there" is the answer.
     ///

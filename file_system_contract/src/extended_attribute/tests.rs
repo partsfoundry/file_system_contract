@@ -203,7 +203,7 @@ fn a_replacement_keeps_its_position_and_a_new_name_appends() {
 }
 
 /// Removing takes exactly one attribute and leaves the rest byte for byte, and removing what is
-/// not there is [`extended_attribute::ENODATA`] rather than a quiet success. The caller asked about
+/// not there is [`extended_attribute::ENOATTR`] rather than a quiet success. The caller asked about
 /// one specific thing.
 #[test]
 fn removing_takes_one_attribute_and_says_so_when_there_is_none() {
@@ -227,7 +227,7 @@ fn removing_takes_one_attribute_and_says_so_when_there_is_none() {
     assert_eq!(
         store::remove(&out[..n], b"drop", &mut scratch()),
         Err(store::EditError::Rejected {
-            code: extended_attribute::ENODATA
+            code: extended_attribute::ENOATTR
         })
     );
     // The last one out leaves an empty blob, which is how the server knows to delete the file.

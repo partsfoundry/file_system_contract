@@ -80,34 +80,34 @@ pub mod rights {
 /// `EROFS`: a mutating right the capability does not carry. The same number and the same
 /// argument as [`super::start_conventions::grant::EROFS`].
 ///
-/// The POSIX error number, spelled as `errno.h` spells it.
+/// FreeBSD's number for it (`sys/sys/errno.h`), spelled as `errno.h` spells it.
 #[doc(alias = "read-only file system")]
 pub const EROFS: i32 = 30;
 /// `EPERM`: [`rights::ENUMERATE`] withheld. The only refusal here that must be loud rather than
 /// concealing, because concealment would mean lying about the directory.
 ///
-/// The POSIX error number, spelled as `errno.h` spells it.
+/// FreeBSD's number for it (`sys/sys/errno.h`), spelled as `errno.h` spells it.
 #[doc(alias = "operation not permitted")]
 pub const EPERM: i32 = 1;
 /// `EISDIR`: [`crate::file_system::Operation::OPEN`] of a name that is a directory.
 /// [`crate::file_system::Operation::OPENDIR`] is the verb, and answering with a useless file
 /// handle instead is how a caller ends up reading a directory's raw bytes and believing them.
 ///
-/// The POSIX error number, spelled as `errno.h` spells it.
+/// FreeBSD's number for it (`sys/sys/errno.h`), spelled as `errno.h` spells it.
 #[doc(alias = "is a directory")]
 pub const EISDIR: i32 = 21;
 /// `ENOTDIR`: [`crate::file_system::Operation::OPENDIR`] of a name that is a file, or a
 /// directory verb aimed at a file handle. Same number and same argument as
 /// [`super::start_conventions::grant::ENOTDIR`].
 ///
-/// The POSIX error number, spelled as `errno.h` spells it.
+/// FreeBSD's number for it (`sys/sys/errno.h`), spelled as `errno.h` spells it.
 #[doc(alias = "not a directory")]
 pub const ENOTDIR: i32 = 20;
 /// `EINVAL`: a name that is not a single component, and [`crate::file_system::Operation::RENAME`]'s
 /// refusal to move a **directory** between two directories (the verb's own doc gives the cycle
 /// argument).
 ///
-/// The POSIX error number, spelled as `errno.h` spells it.
+/// FreeBSD's number for it (`sys/sys/errno.h`), spelled as `errno.h` spells it.
 #[doc(alias = "invalid argument")]
 pub const EINVAL: i32 = 22;
 /// `ENOTEMPTY`: [`crate::file_system::Operation::RENAME`] over a destination directory that still
@@ -115,9 +115,9 @@ pub const EINVAL: i32 = 22;
 /// `RMDIR` it is the safety property rather than an inconvenience: a verb that emptied
 /// what it found would put a whole subtree behind one call.
 ///
-/// The POSIX error number, spelled as `errno.h` spells it.
+/// FreeBSD's number for it (`sys/sys/errno.h`), spelled as `errno.h` spells it.
 #[doc(alias = "directory not empty")]
-pub const ENOTEMPTY: i32 = 39;
+pub const ENOTEMPTY: i32 = 66;
 
 /// **What a refusal from this contract means, in one sentence a shell can print.**
 ///
@@ -147,7 +147,7 @@ pub const fn explain(errno: i32) -> &'static str {
         EINVAL => "that is not a name this contract can resolve",
         // The extended-attribute vocabulary, rendered here beside the rest for this function's
         // reason.
-        super::extended_attribute::ENODATA => "that attribute is not set",
+        super::extended_attribute::ENOATTR => "that attribute is not set",
         super::extended_attribute::ERANGE => "that is not a name an attribute can have",
         super::extended_attribute::E2BIG => "that attribute value is too large to store",
         super::extended_attribute::ENOSPC => "that already holds as many attributes as it can",
