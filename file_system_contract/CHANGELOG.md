@@ -6,9 +6,9 @@ it.
 ## Unreleased
 
 - First version.
-- Error numbers are FreeBSD's (`sys/sys/errno.h`), not Linux's: `ENOTEMPTY` is 66, `EPROTO` 92 and
-  `ENOTSUP` 45, and `extended_attribute::ENODATA` (61) is `extended_attribute::ENOATTR` (87).
-  `MAXIMUM_ERRNO` stays 4095 as this contract's own bound.
+- Error numbers are FreeBSD's (`sys/sys/errno.h`): `ENOTEMPTY` is 66, `EPROTO` 92, `ENOTSUP` 45,
+  and "no such attribute" is `extended_attribute::ENOATTR` (87). `MAXIMUM_ERRNO`, 4095, is this
+  contract's own bound.
 - `block::Operation::GET_LOGICAL_BLOCK_BYTES` (opcode 5): a block server reports its device's
   logical block size, so a filesystem server can write structures laid out in it.
 - `block::VERSION` and `file_system::VERSION` are `1 << 16` (1.0). Any change a peer can see

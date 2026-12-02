@@ -12,16 +12,17 @@ caretakers and the clients of one stack share this definition, so they cannot dr
 verb changes this crate. The kernel routes the words as any inter-process communication (IPC)
 message and never reads an opcode.
 
-Each request is an endpoint `CALL` of two words, answered through a one-shot reply capability.
-Bytes travel only in a region the two parties share. A reply's first word is an `i64`: a
-non-negative result, or the negated errno, numbered as FreeBSD numbers it (`sys/sys/errno.h`).
-`error::word` and `error::code` are the one place that convention lives. A word in `-4095..=-1` is
-the error code `1..=4095` (`MAXIMUM_ERRNO`, this contract's own bound). Any other negative word is
-a protocol violation, and it reads as `EPROTO` (92), never as success. The sender's `error::word` refuses a code outside `1..=4095`. The opcode sits in bits 63:56 of the first
-word in both protocols (`OPERATION_SHIFT`). Each protocol has an `Operation` type over the opcode
-byte, a `request` builder that refuses a value it cannot hold, and a `Request::decode` that refuses
-a set reserved bit, an unknown operation or a count out of range. A sender writes zero in every
-field and word its operation leaves undefined.
+Each request is an endpoint `CALL` of two words, answered through a one-shot reply capability. Bytes
+travel only in a region the two parties share. A reply's first word is an `i64`: a non-negative
+result, or the negated errno, numbered as FreeBSD numbers it (`sys/sys/errno.h`). `error::word` and
+`error::code` are the one place that convention lives. A word in `-4095..=-1` is the error code
+`1..=4095` (`MAXIMUM_ERRNO`, this contract's own bound). Any other negative word is a protocol
+violation, and it reads as `EPROTO` (92), never as success. The sender's `error::word` refuses a
+code outside `1..=4095`. The opcode sits in bits 63:56 of the first word in both protocols
+(`OPERATION_SHIFT`). Each protocol has an `Operation` type over the opcode byte, a `request` builder
+that refuses a value it cannot hold, and a `Request::decode` that refuses a set reserved bit, an
+unknown operation or a count out of range. A sender writes zero in every field and word its
+operation leaves undefined.
 
 ## The contract
 

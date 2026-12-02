@@ -81,24 +81,21 @@ fn a_sender_cannot_send_a_negative_code() {
 }
 
 /// **Every error number this contract names is FreeBSD's**, as `sys/sys/errno.h` on freebsd-src
-/// main numbers it (revision fe814492cbf0, where `ELAST` is 97). The left column is transcribed
+/// main numbers it (revision fe814492cbf0, where `ELAST` is 97). The middle column is transcribed
 /// from that file; a constant that drifts from it, or a number past `ELAST`, fails here. The bare
-/// numbers [`directory::explain`] matches (`ENOENT`, `EEXIST`, `EBADF`, `EMFILE`) are checked too.
+/// numbers [`directory::explain`] matches (`ENOENT`, `EBADF`, `EEXIST`, `EMFILE`) are pinned by the
+/// sentence each one renders as.
 #[test]
 fn every_error_number_is_freebsds() {
     use start_conventions::{file_grant, grant};
-    const ELAST: i32 = 97;
-    let named: [(&str, i32, i32); 19] = [
+    let named: [(&str, i32, i32); 15] = [
         ("EPERM", 1, directory::EPERM),
-        ("ENOENT", 2, 2),
         ("E2BIG", 7, extended_attribute::E2BIG),
         ("EBADF", 9, file_grant::EBADF),
-        ("EEXIST", 17, 17),
         ("ENOTDIR", 20, directory::ENOTDIR),
         ("ENOTDIR", 20, grant::ENOTDIR),
         ("EISDIR", 21, directory::EISDIR),
         ("EINVAL", 22, directory::EINVAL),
-        ("EMFILE", 24, 24),
         ("ENOSPC", 28, extended_attribute::ENOSPC),
         ("EROFS", 30, directory::EROFS),
         ("EROFS", 30, grant::EROFS),
@@ -108,14 +105,17 @@ fn every_error_number_is_freebsds() {
         ("ENOTEMPTY", 66, directory::ENOTEMPTY),
         ("ENOATTR", 87, extended_attribute::ENOATTR),
         ("EPROTO", 92, EPROTO),
-        ("ELAST", 97, ELAST),
     ];
     for (name, freebsd, ours) in named {
         assert_eq!(ours, freebsd, "{name}");
-        assert!((1..=ELAST).contains(&ours), "{name} is past ELAST");
-        assert!(
-            ours <= MAXIMUM_ERRNO,
-            "{name} is past the reply word's bound"
-        );
+        assert!((1..=97).contains(&ours), "{name} is past ELAST");
+    }
+    for (name, freebsd, sentence) in [
+        ("ENOENT", 2, "no such name in this directory"),
+        ("EBADF", 9, "no such handle"),
+        ("EEXIST", 17, "that name is already there"),
+        ("EMFILE", 24, "too many handles open at once"),
+    ] {
+        assert_eq!(directory::explain(freebsd), sentence, "{name}");
     }
 }
