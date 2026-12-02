@@ -10,7 +10,7 @@
 
 use file_system_contract::directory::EINVAL;
 use file_system_contract::extended_attribute::{
-    E2BIG, ENODATA, ENOSPC, ERANGE, MAXIMUM_ATTRIBUTES, MAXIMUM_KIND, MAXIMUM_VALUE_BYTES,
+    E2BIG, ENOATTR, ENOSPC, ERANGE, MAXIMUM_ATTRIBUTES, MAXIMUM_KIND, MAXIMUM_VALUE_BYTES,
     is_valid_name, store,
 };
 use libfuzzer_sys::fuzz_target;
@@ -125,7 +125,7 @@ fuzz_target!(|data: &[u8]| {
             }
             Err(Rejected { code: ERANGE }) => assert!(!is_valid_name(name)),
             Err(Damaged { offset }) => assert!(is_valid_name(name) && damage == Some(offset)),
-            Err(Rejected { code: ENODATA }) => {
+            Err(Rejected { code: ENOATTR }) => {
                 assert!(is_valid_name(name) && damage.is_none() && !present && !unwritable_other);
             }
             Err(Rejected { code: ENOSPC }) => {

@@ -68,7 +68,7 @@ impl Operation {
     /// it. The count field and `w1` are 0.
     ///
     /// Reply `r0` = how many flushes this block server has completed since it started, this one
-    /// included, so a success is `>= 1` and strictly increases across calls. `EOPNOTSUPP` (95)
+    /// included, so a success is `>= 1` and strictly increases across calls. `EOPNOTSUPP` (45)
     /// when the device did not offer `VIRTIO_BLK_F_FLUSH`; `EIO` (5) for any status but
     /// `VIRTIO_BLK_S_OK`, `VIRTIO_BLK_S_UNSUPP` included. Both reach a file client unchanged
     /// through [`crate::file_system::Operation::SYNC`].

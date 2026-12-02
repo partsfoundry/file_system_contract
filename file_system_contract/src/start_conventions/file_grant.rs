@@ -74,7 +74,7 @@ const POLICY: [Policy; (verb::LAST.0 - verb::FIRST.0 + 1) as usize] = [
 
 /// `EBADF`: no such handle, and only that (see [`of`]'s BUGS).
 ///
-/// The POSIX error number, spelled as `errno.h` spells it.
+/// FreeBSD's number for it (`sys/sys/errno.h`), spelled as `errno.h` spells it.
 #[doc(alias = "bad file descriptor")]
 pub const EBADF: i32 = 9;
 

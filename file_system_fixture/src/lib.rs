@@ -843,7 +843,7 @@ pub mod attributes {
     pub const LISTED: u64 = 1 << 1;
     /// The attribute followed its file across a rename.
     pub const SURVIVED_RENAME: u64 = 1 << 2;
-    /// After a remove, reading it answers `ENODATA`.
+    /// After a remove, reading it answers `ENOATTR`.
     pub const GONE_AFTER_REMOVE: u64 = 1 << 3;
     /// A file made again at a name whose previous file had attributes has none.
     pub const GONE_AFTER_UNLINK: u64 = 1 << 4;

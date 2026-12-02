@@ -1,9 +1,9 @@
 //! **The reply word's error range**, in one place: see [`MAXIMUM_ERRNO`].
 
 /// The largest error code a reply word carries: an error reply is a word in `-MAXIMUM_ERRNO..=-1`
-/// and its code is the word negated, `1..=MAXIMUM_ERRNO`. Linux's bound (`MAX_ERRNO` in
-/// `include/linux/err.h`), adopted before any implementer outside this project exists, because a
-/// bound can be loosened later compatibly and cannot be tightened.
+/// and its code is the word negated, `1..=MAXIMUM_ERRNO`. The bound is this contract's own, set
+/// before any implementer outside this project exists, because a bound can be loosened later
+/// compatibly and cannot be tightened. The numbers below it are FreeBSD's (`sys/sys/errno.h`).
 ///
 /// **The reply word's whole rule**, in one place. The first word of a reply is an [`i64`]:
 ///
@@ -14,12 +14,12 @@
 ///   never as an arbitrary truncated code.
 pub const MAXIMUM_ERRNO: i32 = 4095;
 
-/// `EPROTO` (71): what [`code`] answers for a negative word outside
+/// `EPROTO` (92): what [`code`] answers for a negative word outside
 /// `-MAXIMUM_ERRNO..=-1`, a reply that breaks the protocol.
 ///
-/// The POSIX error number, spelled as `errno.h` spells it.
+/// FreeBSD's number for it (`sys/sys/errno.h`), spelled as `errno.h` spells it.
 #[doc(alias = "protocol error")]
-pub const EPROTO: i32 = 71;
+pub const EPROTO: i32 = 92;
 
 /// Turn a POSIX errno into a reply's first word: the negated number, so the client can invert
 /// it. This is the one place the error convention is defined; the filesystem server calls it at its boundary.
