@@ -42,7 +42,7 @@ operation leaves undefined.
   `GET_MODIFICATION_TIME_UNIX_SECONDS`, `SET_MODIFICATION_TIME`,
   `SET_MODIFICATION_TIME_AT_UNIX_SECONDS` and `NARROW`. `BIND`, `UNBIND` and `BIND_SYNC` sit
   outside the verb table's range, so no caretaker forwards them.
-- Each `VERSION` is 1.0: the breaking part in bits 31:16 and the additions part in bits 15:0,
+- `block::VERSION` is 1.0 and `file_system::VERSION` is 2.0: the breaking part in bits 31:16 and the additions part in bits 15:0,
   held at zero. Any change a peer can see, a new verb, right or code included, raises the
   breaking part. The version travels in no message.
 - `directory` is what a directory capability carries: a rights set of `ENUMERATE`, `READ`, `WRITE`,
@@ -54,7 +54,8 @@ operation leaves undefined.
   caretaker dispatches off it. `verb::of` answers one operation's row, and `verb::iter` walks them
   all. A verb in `file_system` without a row is a compile error.
 - `directory_entry`, `volume_statistics` and `extended_attribute` are the encodings. A listing in
-  the shared page is a flags byte, a length byte, then the name. A `volume_statistics` reply is
+  the shared page is a kind byte (0 regular file, 1 directory, 2 symbolic link, 3 other), a length
+  byte, then the name, and a reader refuses any other kind. A `volume_statistics` reply is
   three little-endian `u64`: the allocation unit, the volume size and the free count in those
   units. The reply length is the version. `extended_attribute` holds the limits, the encodings
   and the store. Every encoder takes the output buffer last. The crate never truncates a set or
@@ -96,15 +97,16 @@ assert!(child.allows(directory::rights::READ) && !child.allows(directory::rights
 
 ## What is proven
 
-Nineteen Kani harnesses prove the contract, and each has a falsification patch in
+Twenty Kani harnesses prove the contract, and each has a falsification patch in
 `falsifications/`. Three are in `src/directory.rs`: `attenuate_never_widens`,
 `a_grandchild_is_bounded_by_the_root` and `a_root_carries_nothing_undefined`. Two are in
 `src/error.rs` and cover the reply word's error range for every `i64`:
-`every_word_decodes_within_the_bound` and `a_sent_code_round_trips`. Fourteen are in
+`every_word_decodes_within_the_bound` and `a_sent_code_round_trips`. Fifteen are in
 `src/proofs.rs`. They show that every field a request word carries comes back out unchanged, that
 each builder refuses exactly the values its fields cannot hold, and that each decoder refuses
 exactly the bits an operation leaves undefined. They also show that the verb table is total over
-the opcode space and that a resolved request never widens. Four of them show that the walkers
+the opcode space, that a resolved request never widens and that a directory record's kind byte is
+read exactly when a kind defines it. Four of them show that the walkers
 over a directory listing, a name set, an attribute listing and an attribute store end and yield
 only whole records; a host test walks a page of the smallest records for each.
 
@@ -126,9 +128,9 @@ version may verify differently. Then run `cargo kani`, or one harness with
 `cargo kani --harness directory::proofs::attenuate_never_widens --exact`. A passing run prints some
 alarming warnings that mean nothing: the unstable-feature warning, the unsupported-constructs
 warning and the lines about aborting a path on `assume(false)`. The last line is the answer:
-`Complete - 19 successfully verified harnesses, 0 failures, 19 total`.
+`Complete - 20 successfully verified harnesses, 0 failures, 20 total`.
 
-The whole run is cheap: all nineteen harnesses take about a minute on an x86_64 Linux machine,
+The whole run is cheap: all twenty harnesses take about a minute on an x86_64 Linux machine,
 compile included.
 
 ### Running one falsification patch

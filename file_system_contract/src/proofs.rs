@@ -224,6 +224,29 @@ fn the_directory_entry_walk_ends() {
     assert!(records * directory_entry::record_len(0) <= length);
 }
 
+/// Falsification: replayable `falsifications/proofs.a_directory_entry_kind_round_trips.patch`
+/// **A record's kind byte is read exactly when a kind defines it, and encodes back to itself.** For
+/// every byte: a record whose kind byte is 0 to 3 is read and re-encodes to the same three bytes, and
+/// any other byte ends the walk at that record.
+#[kani::proof]
+#[kani::unwind(3)]
+fn a_directory_entry_kind_round_trips() {
+    let record = [kani::any(), 1, b'x'];
+    let mut walk = directory_entry::iter(&record);
+    match walk.next() {
+        Some(entry) => {
+            assert!(record[0] <= 3);
+            let mut out = [0u8; 3];
+            assert!(directory_entry::encode(entry.name, entry.kind, &mut out) == Some(3));
+            assert!(out == record);
+        }
+        None => {
+            assert!(record[0] > 3);
+            assert!(walk.damage_offset() == Some(0));
+        }
+    }
+}
+
 /// Falsification: replayable `falsifications/proofs.the_name_set_walk_ends.patch`
 /// **A name set's walk ends, and every name it yields is a whole record inside the buffer.** Each
 /// record takes at least three bytes (a length, a flags byte and one byte of name), for the

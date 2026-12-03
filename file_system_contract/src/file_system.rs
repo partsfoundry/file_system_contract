@@ -23,7 +23,7 @@ pub const ROOT: u64 = 0;
 ///
 /// No request carries the version. A program declares it beside [`INTERFACE_ID`] in the note that
 /// lists its interfaces, and the program that starts it compares the pair there.
-pub const VERSION: u32 = 1 << 16;
+pub const VERSION: u32 = 2 << 16;
 
 /// This interface's number: 15, naming the file protocol.
 ///

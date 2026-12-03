@@ -11,7 +11,12 @@ it.
   contract's own bound.
 - `block::Operation::GET_LOGICAL_BLOCK_BYTES` (opcode 5): a block server reports its device's
   logical block size, so a filesystem server can write structures laid out in it.
-- `block::VERSION` and `file_system::VERSION` are `1 << 16` (1.0). Any change a peer can see
+- A directory record's first byte is its entry's `directory_entry::Kind`: 0 regular file, 1
+  directory, 2 symbolic link, 3 other. Any other value is damage. `Entry::kind` replaces
+  `Entry::is_directory`, `encode` takes a `Kind`, and `directory_entry::IS_DIRECTORY` is gone. A
+  listing can then say what a symbolic link is. The names of the kinds are provisional.
+- `file_system::VERSION` is `2 << 16` (2.0), because the directory record changed.
+- `block::VERSION` is `1 << 16` (1.0). Any change a peer can see
   raises the breaking part, a new verb included. A peer then never guesses whether an addition
   breaks it.
 - An opcode is an `Operation` struct over the byte in each protocol. A word of the wrong protocol
@@ -24,8 +29,7 @@ it.
 - `block::Request::decode` and `file_system::Request::decode` read a request for a server. They
   refuse an unknown operation, a set reserved bit, an unused word that is not zero and a count
   past the shared region. Every unused bit then stays free for a later version.
-- A directory record or a name-set record that sets an unknown flag bit is damage, for the same
-  reason.
+- A name-set record that sets an unknown flag bit is damage, for the same reason.
 - The verb table and the per-file policy table are private. `verb::of`, `verb::iter`,
   `file_grant::of` and `file_grant::iter` reach them instead.
 - `Verb`, `Operand` and `Policy` are `#[non_exhaustive]`, and methods read a `Verb`. A row can
