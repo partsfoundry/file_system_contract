@@ -9,7 +9,7 @@ cargo +nightly fuzz run directory_entry_walk fuzz/corpus/directory_entry_walk fu
 
 | Target | Seeds | What they are |
 |---|---|---|
-| `directory_entry_walk` | `directory_entry_walk/` | a reply with one file and one directory, and a reply whose first record has an empty name |
+| `directory_entry_walk` | `directory_entry_walk/` | a reply with one file and one directory, one with a symbolic link and an entry of another kind, and a reply whose first record has an empty name |
 | `name_set_walk` | `name_set_walk/` | a set of two file names, and a set of one directory name |
 | `attribute_list_walk` | `attribute_list_walk/` | a listing of two attribute names |
 | `attribute_store_walk` | `attribute_store_walk/` | a blob of two records, and the same blob cut three bytes short |

@@ -374,9 +374,9 @@ fn the_errors_say_what_was_refused() {
     );
 }
 
-/// **The version is 1.0**: the breaking part in bits 31:16, the additions part zero.
+/// **The version is 2.0**: the breaking part in bits 31:16, the additions part zero.
 #[test]
-fn the_version_is_one_point_zero() {
-    assert_eq!(file_system::VERSION >> 16, 1);
+fn the_version_is_two_point_zero() {
+    assert_eq!(file_system::VERSION >> 16, 2);
     assert_eq!(file_system::VERSION & 0xffff, 0);
 }

@@ -97,13 +97,13 @@ pub mod verb;
 /// **How [`file_system::Operation::READDIR`] packs a directory listing into the shared
 /// page.**
 ///
-/// One record per entry: a flags byte, a length byte, then that many bytes of name. Length-prefixed
+/// One record per entry: a kind byte, a length byte, then that many bytes of name. Length-prefixed
 /// because a name is bytes to this contract and a terminator inside one would truncate it; one
 /// length byte because a name is at most 255 bytes. The reply word is how
 /// many bytes the server filled. A record is never split across replies: the server stops before
 /// one that would not fit and the cursor resumes there.
 ///
-/// The header order differs from a name-set record's: a directory record is flags then length,
+/// The header order differs from a name-set record's: a directory record is kind then length,
 /// and a [`start_conventions::nameset`] record is length then flags. Each is fixed for its version.
 pub mod directory_entry;
 
