@@ -17,7 +17,9 @@ fn scratch(purpose: &str) -> PathBuf {
     root
 }
 
+// Under Miri, `src/tests.rs` runs the same plan and `verify` against a tree in memory.
 #[test]
+#[cfg_attr(miri, ignore = "reads and writes a host directory, which Miri isolation refuses")]
 fn a_staged_host_directory_verifies_and_a_damaged_one_does_not() {
     let root = scratch("host");
     host_directory::stage(&root).unwrap();
