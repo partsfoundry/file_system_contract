@@ -2,6 +2,8 @@
 /// so it raises the breaking part of [`crate::file_system::VERSION`]; the enum is
 /// `#[non_exhaustive]` so that it breaks no caller's `match`.
 ///
+/// The names of the type and of its four values are provisional; the four bytes are the format.
+///
 /// Carried because a listing whose reader has to open every name to find out what it is turns one
 /// enumeration into N opens, and because completion wants to know.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -15,7 +17,7 @@ pub enum Kind {
     Directory = 1,
     /// A symbolic link: the entry itself, never what it points at.
     SymbolicLink = 2,
-    /// Anything else a volume can hold, such as a FIFO, a socket or a device node.
+    /// Anything else a volume can hold, such as a named pipe, a socket or a device node.
     Other = 3,
 }
 
@@ -59,8 +61,9 @@ pub fn encode(name: &[u8], kind: Kind, out: &mut [u8]) -> Option<usize> {
 /// Walk the records in `buf` (exactly the reply-word count of bytes a
 /// `file_system::Operation::READDIR` reply filled). Stops at the first record that runs off
 /// the end, which is what a truncated reply looks like and which must not be read as a name. It
-/// stops too at a record whose kind byte names no [`Kind`]: a server never sends one, so it is damage
-/// or a later version, and neither may be read as this version's entry. [`Entries::damage_offset`] then tells that stop from the end of the listing.
+/// stops too at a record whose kind byte names no [`Kind`]: a server never sends one, so it is
+/// damage or a later version, and neither may be read as this version's entry.
+/// [`Entries::damage_offset`] then tells that stop from the end of the listing.
 ///
 /// # Examples
 ///

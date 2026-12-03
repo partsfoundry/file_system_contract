@@ -42,9 +42,9 @@ operation leaves undefined.
   `GET_MODIFICATION_TIME_UNIX_SECONDS`, `SET_MODIFICATION_TIME`,
   `SET_MODIFICATION_TIME_AT_UNIX_SECONDS` and `NARROW`. `BIND`, `UNBIND` and `BIND_SYNC` sit
   outside the verb table's range, so no caretaker forwards them.
-- `block::VERSION` is 1.0 and `file_system::VERSION` is 2.0: the breaking part in bits 31:16 and the additions part in bits 15:0,
-  held at zero. Any change a peer can see, a new verb, right or code included, raises the
-  breaking part. The version travels in no message.
+- `block::VERSION` is 1.0 and `file_system::VERSION` is 2.0: the breaking part in bits 31:16
+  and the additions part in bits 15:0, held at zero. Any change a peer can see, a new verb, right
+  or code included, raises the breaking part. The version travels in no message.
 - `directory` is what a directory capability carries: a rights set of `ENUMERATE`, `READ`, `WRITE`,
   `CREATE`, `REMOVE`, `DESCEND` and `SET_MODIFICATION_TIME_AT`. A child's rights are the parent's rights combined by bitwise AND with
   the request (`Rights::attenuate`), so no child carries more than its parent. A missing right
@@ -55,7 +55,8 @@ operation leaves undefined.
   all. A verb in `file_system` without a row is a compile error.
 - `directory_entry`, `volume_statistics` and `extended_attribute` are the encodings. A listing in
   the shared page is a kind byte (0 regular file, 1 directory, 2 symbolic link, 3 other), a length
-  byte, then the name, and a reader refuses any other kind. A `volume_statistics` reply is
+  byte, then the name, and a reader refuses any other kind. The names of the kinds are
+  provisional. A `volume_statistics` reply is
   three little-endian `u64`: the allocation unit, the volume size and the free count in those
   units. The reply length is the version. `extended_attribute` holds the limits, the encodings
   and the store. Every encoder takes the output buffer last. The crate never truncates a set or
@@ -106,9 +107,9 @@ Twenty Kani harnesses prove the contract, and each has a falsification patch in
 each builder refuses exactly the values its fields cannot hold, and that each decoder refuses
 exactly the bits an operation leaves undefined. They also show that the verb table is total over
 the opcode space, that a resolved request never widens and that a directory record's kind byte is
-read exactly when a kind defines it. Four of them show that the walkers
-over a directory listing, a name set, an attribute listing and an attribute store end and yield
-only whole records; a host test walks a page of the smallest records for each.
+read exactly when a kind defines it. Four of them show that the walkers over a directory
+listing, a name set, an attribute listing and an attribute store end and yield only whole records;
+a host test walks a page of the smallest records for each.
 
 ## Building and testing
 

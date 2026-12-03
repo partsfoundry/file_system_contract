@@ -7,7 +7,7 @@ Expected to fail: `assert!(record[0] <= 3)`.
 diff --git a/src/directory_entry.rs b/src/directory_entry.rs
 --- a/src/directory_entry.rs
 +++ b/src/directory_entry.rs
-@@ -27,7 +27,7 @@
+@@ -29,7 +29,7 @@
              1 => Some(Self::Directory),
              2 => Some(Self::SymbolicLink),
              3 => Some(Self::Other),

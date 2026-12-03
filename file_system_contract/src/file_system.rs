@@ -4,7 +4,7 @@
 /// at 1.
 pub const ROOT: u64 = 0;
 
-/// The file protocol's version, 1.0: the breaking part in bits 31:16 and the additions part in
+/// The file protocol's version, 2.0: the breaking part in bits 31:16 and the additions part in
 /// bits 15:0, which stays zero.
 ///
 /// The version covers every number a peer compiles in: the request word (the operation in bits

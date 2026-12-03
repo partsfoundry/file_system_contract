@@ -7,7 +7,7 @@ Expected to fail: the unwinding assertion of the walk's loop, and `assert!(consu
 diff --git a/src/directory_entry.rs b/src/directory_entry.rs
 --- a/src/directory_entry.rs
 +++ b/src/directory_entry.rs
-@@ -132,7 +132,7 @@
+@@ -135,7 +135,7 @@
              self.damage = Some(self.at);
              return None;
          };

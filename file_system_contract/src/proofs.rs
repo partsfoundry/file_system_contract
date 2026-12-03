@@ -225,11 +225,11 @@ fn the_directory_entry_walk_ends() {
 }
 
 /// Falsification: replayable `falsifications/proofs.a_directory_entry_kind_round_trips.patch`
-/// **A record's kind byte is read exactly when a kind defines it, and encodes back to itself.** For
-/// every byte: a record whose kind byte is 0 to 3 is read and re-encodes to the same three bytes, and
-/// any other byte ends the walk at that record.
+/// **A record's kind byte is read exactly when a kind defines it, and encodes back to itself.**
+/// For every byte: a record whose kind byte is 0 to 3 is read and re-encodes to the same three
+/// bytes, and any other byte ends the walk at that record.
 #[kani::proof]
-#[kani::unwind(3)]
+#[kani::unwind(4)]
 fn a_directory_entry_kind_round_trips() {
     let record = [kani::any(), 1, b'x'];
     let mut walk = directory_entry::iter(&record);
