@@ -20,7 +20,9 @@ pub mod grant;
 /// then the name; a zero length ends the set, so a name may not be empty. Note the order: a
 /// [`directory_entry`](crate::directory_entry) record puts its kind first, and a name-set record
 /// puts the length first. Each is fixed for its version. The caretaker answers `READDIR` from
-/// the set, so the type is what the directory said when the grant was planned.
+/// the set, so the type is what the directory said when the grant was planned. A set marks a name
+/// as a directory or not and nothing finer, so the caretaker lists every other name as a
+/// [`RegularFile`](crate::directory_entry::Kind::RegularFile), a symbolic link included.
 pub mod nameset;
 
 /// **What a per-file grant answers for each verb**.
