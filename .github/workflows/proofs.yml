@@ -9,10 +9,10 @@ permissions:
   contents: read
 jobs:
   proofs-file_system_contract:
-    uses: partsfoundry/crate-workflows/.github/workflows/proofs.yml@cc024774fc2924456426f24b1c0a4fcc6d1cdf64
+    uses: partsfoundry/crate-workflows/.github/workflows/proofs.yml@c5465a2545ef2df3fb19983c0ac7d3c9f3ce44ee
     with:
       manifest-path: file_system_contract/Cargo.toml
   proofs-file_system_fixture:
-    uses: partsfoundry/crate-workflows/.github/workflows/proofs.yml@cc024774fc2924456426f24b1c0a4fcc6d1cdf64
+    uses: partsfoundry/crate-workflows/.github/workflows/proofs.yml@c5465a2545ef2df3fb19983c0ac7d3c9f3ce44ee
     with:
       manifest-path: file_system_fixture/Cargo.toml
