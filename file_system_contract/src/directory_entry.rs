@@ -15,9 +15,12 @@ pub enum Kind {
     /// A directory, so [`crate::file_system::Operation::OPENDIR`] is the verb for it rather than
     /// [`crate::file_system::Operation::OPEN`].
     Directory = 1,
-    /// A symbolic link: the entry itself, never what it points at.
+    /// A symbolic link: the entry itself, never what it points at. This version has no verb that
+    /// reads its target, and does not say whether [`crate::file_system::Operation::OPEN`] follows
+    /// it.
     SymbolicLink = 2,
-    /// Anything else a volume can hold, such as a named pipe, a socket or a device node.
+    /// Anything else a volume can hold, such as a named pipe, a socket or a device node. This
+    /// version does not say what [`crate::file_system::Operation::OPEN`] answers for it.
     Other = 3,
 }
 
