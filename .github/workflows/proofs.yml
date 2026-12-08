@@ -5,14 +5,17 @@ on:
   # The push on main is what the release gate reads.
   push:
     branches: [main]
+  # For a push event GitHub lost: a dispatch on main runs the same jobs at the same commit, and the
+  # release gate accepts it there and on no other branch.
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   proofs-file_system_contract:
-    uses: partsfoundry/crate-workflows/.github/workflows/proofs.yml@c5465a2545ef2df3fb19983c0ac7d3c9f3ce44ee
+    uses: partsfoundry/crate-workflows/.github/workflows/proofs.yml@f205f03b5bc2901e65d26142f9e1cdfef54ff87f
     with:
       manifest-path: file_system_contract/Cargo.toml
   proofs-file_system_fixture:
-    uses: partsfoundry/crate-workflows/.github/workflows/proofs.yml@c5465a2545ef2df3fb19983c0ac7d3c9f3ce44ee
+    uses: partsfoundry/crate-workflows/.github/workflows/proofs.yml@f205f03b5bc2901e65d26142f9e1cdfef54ff87f
     with:
       manifest-path: file_system_fixture/Cargo.toml

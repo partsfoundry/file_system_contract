@@ -14,7 +14,7 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: partsfoundry/crate-workflows/.github/workflows/mutation.yml@c5465a2545ef2df3fb19983c0ac7d3c9f3ce44ee
+    uses: partsfoundry/crate-workflows/.github/workflows/mutation.yml@f205f03b5bc2901e65d26142f9e1cdfef54ff87f
     with:
       manifest-path: file_system_contract/Cargo.toml
   mutation-file_system_fixture:
@@ -23,6 +23,6 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: partsfoundry/crate-workflows/.github/workflows/mutation.yml@c5465a2545ef2df3fb19983c0ac7d3c9f3ce44ee
+    uses: partsfoundry/crate-workflows/.github/workflows/mutation.yml@f205f03b5bc2901e65d26142f9e1cdfef54ff87f
     with:
       manifest-path: file_system_fixture/Cargo.toml
