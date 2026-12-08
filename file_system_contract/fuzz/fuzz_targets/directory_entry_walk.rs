@@ -7,7 +7,7 @@
 
 #![no_main]
 
-use file_system_contract::directory_entry::{self, record_len, Kind};
+use file_system_contract::directory_entry::{self, Kind, record_len};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|reply: &[u8]| {
