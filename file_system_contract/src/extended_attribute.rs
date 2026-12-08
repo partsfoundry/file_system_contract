@@ -86,7 +86,8 @@ pub const ENOTSUP: i32 = 45;
 pub const STORE_DIRECTORY: &str = ".extended-attributes";
 
 /// Pack [`file_system::Operation::SETXATTR`]'s second word: the value's type code in
-/// the high 32 bits, its length in the low 32. The name's length rides in the request word's own
+/// the high 32 bits, its length in the low 32. A store that cannot keep a type code answers
+/// `EINVAL` for any but [`RAW`] (see [`crate::extended_attribute`]). The name's length rides in the request word's own
 /// length field, as every other verb's payload length does, so the two lengths never share a field.
 ///
 /// # Panics
