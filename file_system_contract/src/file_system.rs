@@ -279,7 +279,9 @@ impl Operation {
     /// server did not mint.
     ///
     /// The filesystem server applies each write before replying, so after a successful
-    /// `SYNC` every acknowledged write is on the medium the device calls durable. Needs
+    /// `SYNC` every acknowledged write is on the medium the device calls durable. A reply to a
+    /// write means only that later requests see it: acknowledged work that is not yet synced may
+    /// be lost on a power cut or when the server dies. Needs
     /// [`super::directory::rights::WRITE`], else [`super::directory::EROFS`]: a flush stalls the
     /// queue for every client, and a holder that may not write has nothing to make durable. The
     /// block server's `EOPNOTSUPP` passes through unchanged.
