@@ -15,7 +15,7 @@ fn a_file_request_round_trips() {
     let operation = file_system::Operation::from(kani::any::<u8>());
     let handle: u64 = kani::any();
     let length: u64 = kani::any();
-    kani::assume(handle <= file_system::MAXIMUM_HANDLE);
+    kani::assume(handle <= u64::from(u32::MAX));
     kani::assume(length <= file_system::MAXIMUM_LENGTH_BYTES);
     let first_word = file_system::request(operation, handle, length).unwrap();
     assert!(file_system::operation(first_word) == operation);
@@ -35,16 +35,17 @@ fn a_file_request_refuses_exactly_what_does_not_fit() {
     let operation = file_system::Operation::from(kani::any::<u8>());
     let handle: u64 = kani::any();
     let length: u64 = kani::any();
-    let fits = handle <= file_system::MAXIMUM_HANDLE && length <= file_system::MAXIMUM_LENGTH_BYTES;
+    let fits = handle <= u64::from(u32::MAX) && length <= file_system::MAXIMUM_LENGTH_BYTES;
     assert!(file_system::request(operation, handle, length).is_ok() == fits);
     assert!(file_system::rename_destination(handle, length).is_ok() == fits);
 }
 
 /// Falsification: replayable
 /// `falsifications/proofs.a_file_decode_refuses_exactly_the_reserved_bits.patch` **A file server's
-/// decoder refuses exactly the bits a verb leaves undefined**, for every pair of words: the length
-/// of a verb that carries none, the second word of a verb that carries none, the top byte of a
-/// rename destination, and the handle and length the badge verbs omit. A request with none of those
+/// decoder refuses exactly the bits a verb leaves undefined**, for every pair of words: bits 23:17
+/// of every first word and of a rename destination, the length of a verb that carries none, the
+/// second word of a verb that carries none, the top byte of a rename destination, and the handle
+/// and length the badge verbs omit. A request with none of those
 /// set is refused only for its length.
 #[kani::proof]
 fn a_file_decode_refuses_exactly_the_reserved_bits() {
@@ -55,16 +56,19 @@ fn a_file_decode_refuses_exactly_the_reserved_bits() {
     let handle = file_system::request_handle(first_word);
     let length = file_system::request_length_bytes(first_word) as u64;
     let outcome = Request::decode(first_word, second_word);
+    // Bits 23:17 of a word that holds a handle and a length.
+    let between = |word: u64| (word >> 17) & 0x7f != 0;
     let reserved_set = match verb::of(operation) {
         Some(verb) => {
             let rename = matches!(verb.operand(), verb::Operand::Rename);
-            (!verb.carries_len() && length != 0)
+            between(first_word)
+                || (!verb.carries_len() && length != 0)
                 || (!verb.carries_second_word() && second_word != 0)
-                || (rename && second_word >> OPERATION_SHIFT != 0)
+                || (rename && (second_word >> OPERATION_SHIFT != 0 || between(second_word)))
         }
-        None if operation == Operation::BIND => length != 0,
+        None if operation == Operation::BIND => between(first_word) || length != 0,
         None if operation == Operation::UNBIND || operation == Operation::BIND_SYNC => {
-            handle != 0 || length != 0
+            handle != 0 || between(first_word) || length != 0
         }
         None => {
             assert!(matches!(outcome, Err(DecodeError::UnknownOperation { .. })));

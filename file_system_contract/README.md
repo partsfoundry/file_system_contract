@@ -77,8 +77,7 @@ let first_word = file_system::request(file_system::Operation::READ, 3, 512)?;
 let asked = file_system::Request::decode(first_word, 0)?;
 assert_eq!(asked.operation, file_system::Operation::READ);
 assert_eq!((asked.handle, asked.length_bytes), (3, 512));
-assert!(file_system::request(file_system::Operation::READ, file_system::MAXIMUM_HANDLE + 1, 0)
-    .is_err());
+assert!(file_system::request(file_system::Operation::READ, 1 << 32, 0).is_err());
 
 // A block request carries its count, and a set reserved bit is refused.
 let first_word = block::request(block::Operation::READ, 4).unwrap();

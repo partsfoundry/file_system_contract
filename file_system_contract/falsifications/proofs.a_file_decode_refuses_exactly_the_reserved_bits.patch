@@ -1,18 +1,18 @@
 Falsifies `file_system_contract::proofs::a_file_decode_refuses_exactly_the_reserved_bits`.
 
-The defect: `Request::decode` reserves only the low 39 bits of the length field for a verb that carries no length, so bit 39 slips through.
+The defect: `Request::decode` reserves only the low 16 bits of the length field for a verb that carries no length, so bit 16 slips through.
 
-Expected to fail: the `ReservedBitsSet` assertion, for a verb with no length and only bit 39 of the first word set.
+Expected to fail: the `ReservedBitsSet` assertion, for a verb with no length and only bit 16 of the first word set.
 
 diff --git a/src/file_system.rs b/src/file_system.rs
 --- a/src/file_system.rs
 +++ b/src/file_system.rs
-@@ -705,7 +705,7 @@
-     let Some(verb) = super::verb::of(operation) else {
-         return None;
+@@ -750,7 +750,7 @@
+     let reserved_first = if verb.carries_len() {
+         RESERVED_LAYOUT_BITS
+     } else {
+-        RESERVED_LAYOUT_BITS + LENGTH_BITS
++        RESERVED_LAYOUT_BITS + (LENGTH_BITS >> 1)
      };
--    let reserved_first = if verb.carries_len() { 0 } else { LENGTH_BITS };
-+    let reserved_first = if verb.carries_len() { 0 } else { LENGTH_BITS >> 1 };
      let is_rename = matches!(verb.operand(), super::verb::Operand::Rename);
      let reserved_second = if !verb.carries_second_word() {
-         u64::MAX

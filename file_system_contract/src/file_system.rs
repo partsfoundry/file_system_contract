@@ -4,14 +4,23 @@
 /// at 1.
 pub const ROOT: u64 = 0;
 
-/// The file protocol's version, 2.0: the breaking part in bits 31:16 and the additions part in
+/// **The one handle value a server never mints**: the handle field's all-ones value, `u32::MAX`.
+/// A request that names it is always answered `EBADF`, so a client can use it as "no
+/// handle" and a probe can send it knowing no file answers.
+///
+/// Every other value of the 32-bit field is the server's to choose. A handle is opaque: a server
+/// may carry a table index and a generation in it, so a handle closed and later reused names no
+/// newer file, and a client never reads anything into its bits.
+pub const NEVER_MINTED_HANDLE: u64 = u32::MAX as u64;
+
+/// The file protocol's version, 3.0: the breaking part in bits 31:16 and the additions part in
 /// bits 15:0, which stays zero.
 ///
 /// The version covers every number a peer compiles in: the request word (the operation in bits
-/// 63:56, the handle in bits 55:40 and the length in bits 39:0), each [`Operation`] and what its
-/// second word, reply words and shared page carry, [`ROOT`], [`TRANSFER_PAGES`],
-/// [`MAXIMUM_TRANSFER_BYTES`], [`CLIENT_WINDOWS`], [`MAXIMUM_HANDLE`] and
-/// [`MAXIMUM_LENGTH_BYTES`]. It also covers the records and limits the verbs carry: the rights
+/// 63:56, the handle in bits 55:24, seven reserved bits in 23:17 and the length in bits 16:0),
+/// each [`Operation`] and what its second word, reply words and shared page carry, [`ROOT`],
+/// [`NEVER_MINTED_HANDLE`], [`TRANSFER_PAGES`], [`MAXIMUM_TRANSFER_BYTES`], [`CLIENT_WINDOWS`]
+/// and [`MAXIMUM_LENGTH_BYTES`]. It also covers the records and limits the verbs carry: the rights
 /// bits and refusals of [`super::directory`], the verb table of [`super::verb`], and the encodings
 /// of [`super::directory_entry`], [`super::volume_statistics`] and
 /// [`super::extended_attribute`]. The reply word's error range ([`super::error`]) is shared with
@@ -23,7 +32,7 @@ pub const ROOT: u64 = 0;
 ///
 /// No request carries the version. A program declares it beside [`INTERFACE_ID`] in the note that
 /// lists its interfaces, and the program that starts it compares the pair there.
-pub const VERSION: u32 = 2 << 16;
+pub const VERSION: u32 = 3 << 16;
 
 /// This interface's number: 15, naming the file protocol.
 ///
@@ -434,11 +443,11 @@ pub const MAXIMUM_TRANSFER_BYTES: usize = TRANSFER_PAGES * super::PAGE_BYTES;
 /// would meet a refusal from a server that keeps eight.
 pub const CLIENT_WINDOWS: usize = 8;
 
-/// The largest length that fits the packing below (40 bits). An offset carries no such bound: it
-/// rides whole in the second word. The bound is far above [`MAXIMUM_TRANSFER_BYTES`], so the
-/// bit-packing has never been what bounds a transfer; the bound only guards the packing itself,
-/// and [`MAXIMUM_TRANSFER_BYTES`] is what bounds a payload.
-pub const MAXIMUM_LENGTH_BYTES: u64 = (1 << 40) - 1;
+/// **The largest length a request word carries**: 64 KiB exactly, [`MAXIMUM_TRANSFER_BYTES`]. The
+/// length field is 17 bits, so 65,536 fits and the values above it up to 131,071 are refused:
+/// [`request`] will not pack one and [`Request::decode`] answers [`DecodeError::LengthOutOfRange`].
+/// An offset carries no such bound: it rides whole in the second word.
+pub const MAXIMUM_LENGTH_BYTES: u64 = 1 << 16;
 
 /// **The channel's arithmetic, checked by the build rather than by a test**, because a test does
 /// not run in the unprivileged build and a build is the only artifact that can be wrong about this.
@@ -451,25 +460,32 @@ const _: () = {
     assert!(TRANSFER_PAGES >= 1);
     assert!(MAXIMUM_TRANSFER_BYTES == TRANSFER_PAGES * super::PAGE_BYTES);
     assert!(MAXIMUM_TRANSFER_BYTES as u64 <= MAXIMUM_LENGTH_BYTES);
-    // A length decodes through a `usize`; on a narrower target the cast would drop its high bits
-    // and a long transfer would read as a short successful one, so such a target does not build.
-    assert!(usize::BITS >= 40);
+    assert!(MAXIMUM_LENGTH_BYTES <= LENGTH_BITS);
+    // The fields tile the word below the operation's byte: the handle, the reserved bits and the
+    // length, with no bit in two of them.
+    assert!(HANDLE_BITS & LENGTH_BITS == 0);
+    assert!(HANDLE_BITS & RESERVED_LAYOUT_BITS == 0);
+    assert!(LENGTH_BITS & RESERVED_LAYOUT_BITS == 0);
+    assert!(HANDLE_BITS | RESERVED_LAYOUT_BITS | LENGTH_BITS == (1 << super::OPERATION_SHIFT) - 1);
 };
-/// The largest handle the packing can carry (16 bits). The server's table is far smaller.
-pub const MAXIMUM_HANDLE: u64 = 0xffff;
 
-/// Where the handle sits in a request's first word and in a rename destination: bits 55:40.
-const HANDLE_SHIFT: u32 = 40;
+/// The handle field's widest value: 32 bits, so a handle is at most `u32::MAX`.
+const HANDLE_FIELD: u64 = u32::MAX as u64;
+/// Where the handle sits in a request's first word and in a rename destination: bits 55:24.
+const HANDLE_SHIFT: u32 = 24;
 /// The handle field's bits.
-const HANDLE_BITS: u64 = MAXIMUM_HANDLE << HANDLE_SHIFT;
-/// The length field's bits.
-const LENGTH_BITS: u64 = MAXIMUM_LENGTH_BYTES;
+const HANDLE_BITS: u64 = HANDLE_FIELD << HANDLE_SHIFT;
+/// The length field's bits: 16:0.
+const LENGTH_BITS: u64 = (1 << 17) - 1;
+/// Bits 23:17, between the handle and the length, which carry nothing in any word and which every
+/// server refuses set.
+const RESERVED_LAYOUT_BITS: u64 = 0x7f << 17;
 /// The bits of a rename destination that carry nothing: the top byte, where a request's first
-/// word carries its operation.
+/// word carries its operation, and the reserved bits.
 const RESERVED_DESTINATION_BITS: u64 = !(HANDLE_BITS | LENGTH_BITS);
 
-/// Pack a file request's first word: opcode (bits 63:56), handle (bits 55:40), length (bits
-/// 39:0). [`Operation::OPEN`] and [`Operation::CREATE`] pass handle 0 and length = the name
+/// Pack a file request's first word: opcode (bits 63:56), handle (bits 55:24), reserved zero
+/// (bits 23:17), length (bits 16:0). [`Operation::OPEN`] and [`Operation::CREATE`] pass handle 0 and length = the name
 /// length; [`Operation::READ`] and [`Operation::WRITE`] pass the handle and the byte count;
 /// [`Operation::CLOSE`], [`Operation::FSTAT`] and [`Operation::TRUNCATE`] pass the handle
 /// and length 0 ([`Operation::TRUNCATE`]'s new size rides in the second word).
@@ -479,7 +495,8 @@ const RESERVED_DESTINATION_BITS: u64 = !(HANDLE_BITS | LENGTH_BITS);
 /// A masked field would reach the server as a different handle or a shorter length, a request
 /// the caller never made, so the builder refuses rather than masks:
 ///
-/// - [`RequestError::HandlePastMaximum`] when `handle` is past [`MAXIMUM_HANDLE`].
+/// - [`RequestError::HandlePastMaximum`] when `handle` is past `u32::MAX`, the most the 32-bit
+///   field holds.
 /// - [`RequestError::LengthPastMaximum`] when `length_bytes` is past [`MAXIMUM_LENGTH_BYTES`].
 ///
 /// # Examples
@@ -503,7 +520,7 @@ const RESERVED_DESTINATION_BITS: u64 = !(HANDLE_BITS | LENGTH_BITS);
 ///
 /// // A handle the packing cannot carry is refused, never masked into another handle.
 /// assert!(matches!(
-///     file_system::request(Operation::READ, 0x1_0000, 1024),
+///     file_system::request(Operation::READ, 0x1_0000_0000, 1024),
 ///     Err(RequestError::HandlePastMaximum { .. })
 /// ));
 /// # Ok::<(), RequestError>(())
@@ -522,7 +539,7 @@ pub const fn request(
 /// The handle and length fields of a request's first word or a rename destination, or the
 /// refusal of the first that does not fit.
 const fn pack_handle_and_length(handle: u64, length_bytes: u64) -> Result<u64, RequestError> {
-    if handle > MAXIMUM_HANDLE {
+    if handle > HANDLE_FIELD {
         return Err(RequestError::HandlePastMaximum { handle });
     }
     if length_bytes > MAXIMUM_LENGTH_BYTES {
@@ -535,13 +552,13 @@ const fn pack_handle_and_length(handle: u64, length_bytes: u64) -> Result<u64, R
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum RequestError {
-    /// The handle is past [`MAXIMUM_HANDLE`], the most the 16-bit field holds.
+    /// The handle is past `u32::MAX`, the most the 32-bit field holds.
     #[non_exhaustive]
     HandlePastMaximum {
         /// The handle the caller passed.
         handle: u64,
     },
-    /// The length is past [`MAXIMUM_LENGTH_BYTES`], the most the 40-bit field holds.
+    /// The length is past [`MAXIMUM_LENGTH_BYTES`], the most a request carries.
     #[non_exhaustive]
     LengthPastMaximum {
         /// The length the caller passed, in bytes.
@@ -554,7 +571,7 @@ impl core::fmt::Display for RequestError {
         match self {
             RequestError::HandlePastMaximum { handle } => write!(
                 formatter,
-                "handle {handle} is past {MAXIMUM_HANDLE}, the most a request word carries"
+                "handle {handle} is past {HANDLE_FIELD}, the most a request word carries"
             ),
             RequestError::LengthPastMaximum { length_bytes } => write!(
                 formatter,
@@ -587,17 +604,19 @@ pub const fn operation(first_word: u64) -> Operation {
 /// The handle of a file request's first word.
 #[must_use]
 pub const fn request_handle(first_word: u64) -> u64 {
-    (first_word >> HANDLE_SHIFT) & MAXIMUM_HANDLE
+    (first_word >> HANDLE_SHIFT) & HANDLE_FIELD
 }
 
-/// The length of a file request's first word, in bytes: a name's or a payload's.
+/// The length of a file request's first word, in bytes: a name's or a payload's. The field is 17
+/// bits, so this reads up to 131,071; [`Request::decode`] refuses anything past
+/// [`MAXIMUM_LENGTH_BYTES`].
 #[must_use]
 pub const fn request_length_bytes(first_word: u64) -> usize {
     (first_word & LENGTH_BITS) as usize
 }
 
 /// Pack [`Operation::RENAME`]'s **destination** half into the second word: the same handle and
-/// length fields [`request`] uses, with the top byte zero, because a rename names two
+/// length fields [`request`] uses, with the top byte and the reserved bits zero, because a rename names two
 /// directories and one word cannot carry both. Read back with [`destination_handle`] and
 /// [`destination_length_bytes`].
 ///
@@ -611,7 +630,7 @@ pub const fn rename_destination(handle: u64, length_bytes: u64) -> Result<u64, R
 /// The destination directory handle of a [`Operation::RENAME`]'s second word.
 #[must_use]
 pub const fn destination_handle(second_word: u64) -> u64 {
-    (second_word >> HANDLE_SHIFT) & MAXIMUM_HANDLE
+    (second_word >> HANDLE_SHIFT) & HANDLE_FIELD
 }
 
 /// The destination name's length, in bytes, of a [`Operation::RENAME`]'s second word.
@@ -651,8 +670,9 @@ impl Request {
     /// - [`DecodeError::ReservedBitsSet`] when a field the verb does not carry is not zero: the
     ///   length field of a verb with no operand ([`super::verb::Operand::None`]), the handle field
     ///   of [`Operation::UNBIND`] and [`Operation::BIND_SYNC`], the second word of a verb that
-    ///   carries none ([`super::verb::Verb::carries_second_word`]), or the top byte of a rename
-    ///   destination.
+    ///   carries none ([`super::verb::Verb::carries_second_word`]), the top byte of a rename
+    ///   destination, or bits 23:17 of a word that holds a handle and a length, which no verb
+    ///   defines.
     /// - [`DecodeError::LengthOutOfRange`] when the bytes the request puts in the shared region
     ///   (both names, for a rename) are past [`MAXIMUM_TRANSFER_BYTES`].
     ///
@@ -671,6 +691,13 @@ impl Request {
     /// assert!(matches!(Request::decode(close, 1), Err(DecodeError::ReservedBitsSet { .. })));
     /// assert!(matches!(
     ///     Request::decode(0x40 << 56 | 1, 0),
+    ///     Err(DecodeError::ReservedBitsSet { .. })
+    /// ));
+    ///
+    /// // Bits 23:17 sit between the handle and the length and carry nothing, for every verb.
+    /// let read = file_system::request(Operation::READ, 3, 1024)?;
+    /// assert!(matches!(
+    ///     Request::decode(read | 1 << 17, 4096),
     ///     Err(DecodeError::ReservedBitsSet { .. })
     /// ));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -712,15 +739,19 @@ impl Request {
 /// rename; `None` for an operation this contract does not define.
 const fn reserved_bits(operation: Operation) -> Option<(u64, u64, bool)> {
     if operation.0 == Operation::BIND.0 {
-        return Some((LENGTH_BITS, 0, false));
+        return Some((RESERVED_LAYOUT_BITS + LENGTH_BITS, 0, false));
     }
     if operation.0 == Operation::UNBIND.0 || operation.0 == Operation::BIND_SYNC.0 {
-        return Some((HANDLE_BITS | LENGTH_BITS, 0, false));
+        return Some((HANDLE_BITS + RESERVED_LAYOUT_BITS + LENGTH_BITS, 0, false));
     }
     let Some(verb) = super::verb::of(operation) else {
         return None;
     };
-    let reserved_first = if verb.carries_len() { 0 } else { LENGTH_BITS };
+    let reserved_first = if verb.carries_len() {
+        RESERVED_LAYOUT_BITS
+    } else {
+        RESERVED_LAYOUT_BITS + LENGTH_BITS
+    };
     let is_rename = matches!(verb.operand(), super::verb::Operand::Rename);
     let reserved_second = if !verb.carries_second_word() {
         u64::MAX
