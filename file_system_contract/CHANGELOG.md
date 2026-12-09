@@ -17,8 +17,8 @@ it.
   listing can then say what a symbolic link is. The names of the kinds are provisional.
 - `file_system::VERSION` is `3 << 16` (3.0), because the request word changed.
 - A file request word carries a 32-bit opaque handle in bits 55:24, seven reserved bits that must
-  be zero in 23:17 and a 17-bit length of at most 64 KiB in 16:0, so a server can carry a
-  generation in a handle and a closed handle reused never names a newer file. `Request::decode`
+  be zero in 23:17 and a 17-bit length of at most 64 KiB in 16:0. A server can then carry a
+  generation in a handle, so a closed handle reused never names a newer file. `Request::decode`
   refuses a set reserved bit. `MAXIMUM_HANDLE` is gone; `NEVER_MINTED_HANDLE` (`u32::MAX`) names
   the one value no server mints, and `MAXIMUM_LENGTH_BYTES` is 65,536.
 - `block::VERSION` is `1 << 16` (1.0). Any change a peer can see raises the breaking part, a new

@@ -739,10 +739,10 @@ impl Request {
 /// rename; `None` for an operation this contract does not define.
 const fn reserved_bits(operation: Operation) -> Option<(u64, u64, bool)> {
     if operation.0 == Operation::BIND.0 {
-        return Some((RESERVED_LAYOUT_BITS + LENGTH_BITS, 0, false));
+        return Some((RESERVED_LAYOUT_BITS | LENGTH_BITS, 0, false));
     }
     if operation.0 == Operation::UNBIND.0 || operation.0 == Operation::BIND_SYNC.0 {
-        return Some((HANDLE_BITS + RESERVED_LAYOUT_BITS + LENGTH_BITS, 0, false));
+        return Some((HANDLE_BITS | RESERVED_LAYOUT_BITS | LENGTH_BITS, 0, false));
     }
     let Some(verb) = super::verb::of(operation) else {
         return None;
@@ -750,7 +750,7 @@ const fn reserved_bits(operation: Operation) -> Option<(u64, u64, bool)> {
     let reserved_first = if verb.carries_len() {
         RESERVED_LAYOUT_BITS
     } else {
-        RESERVED_LAYOUT_BITS + LENGTH_BITS
+        RESERVED_LAYOUT_BITS | LENGTH_BITS
     };
     let is_rename = matches!(verb.operand(), super::verb::Operand::Rename);
     let reserved_second = if !verb.carries_second_word() {

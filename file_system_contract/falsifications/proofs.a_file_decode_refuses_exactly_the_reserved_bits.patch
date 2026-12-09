@@ -11,8 +11,8 @@ diff --git a/src/file_system.rs b/src/file_system.rs
      let reserved_first = if verb.carries_len() {
          RESERVED_LAYOUT_BITS
      } else {
--        RESERVED_LAYOUT_BITS + LENGTH_BITS
-+        RESERVED_LAYOUT_BITS + (LENGTH_BITS >> 1)
+-        RESERVED_LAYOUT_BITS | LENGTH_BITS
++        RESERVED_LAYOUT_BITS | (LENGTH_BITS >> 1)
      };
      let is_rename = matches!(verb.operand(), super::verb::Operand::Rename);
      let reserved_second = if !verb.carries_second_word() {
