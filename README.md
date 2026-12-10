@@ -5,6 +5,9 @@
 [![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/partsfoundry/file_system_contract#license)
 [![minimum Rust version](https://img.shields.io/badge/rust-1.88%2B-blue.svg)](https://github.com/partsfoundry/file_system_contract/blob/main/file_system_contract/Cargo.toml)
 
+> This crate moved to the modules `moho_abi::block` and `moho_abi::file_system` in [nifeos/moho_abi](https://github.com/nifeos/moho_abi).
+> This repository is archived, and no change lands here.
+
 This repository holds two crates of one filesystem stack, as one Cargo workspace:
 
 - [`file_system_contract`](file_system_contract/README.md): the wire protocols, as code. The
